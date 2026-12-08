@@ -1,0 +1,14 @@
+<nav class="tabbar" aria-label="Main">
+  <ul>
+    <li><a href="/"{% if active == "home" %} aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/></svg>Home</a></li>
+    <li><a href="/library"{% if active == "library" %} aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3v16H5zM10 4h3v16h-3zM15.2 5.2l2.9-.8 3.6 15.4-2.9.7z"/></svg>Library</a></li>
+    <li class="centre"><a href="/record"{% if active == "record" %} aria-current="page"{% endif %}>
+      <span class="orb">{% if nav_center == "record" %}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v3.5"/></svg>{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>{% endif %}</span>{% if nav_center == "record" %}Record{% else %}Log progress{% endif %}</a></li>
+    <li><a href="/stats"{% if active == "stats" %} aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V12M10 20V6M15 20v-9M20 20V9"/></svg>Stats</a></li>
+    <li><a href="/account/preferences"{% if active == "account" %} aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>Account</a></li>
+  </ul>
+</nav>

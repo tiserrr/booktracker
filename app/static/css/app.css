@@ -1,0 +1,181 @@
+/* BookTracker — "Reading lamp". Deep indigo night, warm lamp light rising from below. */
+
+/* ---- Fonts (self-hosted; Literata supplies Cyrillic under the Newsreader name) ---- */
+@font-face { font-family: "Newsreader"; font-weight: 400; font-display: swap;
+  src: url("/static/fonts/newsreader-400.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: "Newsreader"; font-weight: 600; font-display: swap;
+  src: url("/static/fonts/newsreader-600.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: "Newsreader"; font-weight: 400; font-display: swap;
+  src: url("/static/fonts/newsreader-ext-400.woff2") format("woff2");
+  unicode-range: U+0100-02AF, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Newsreader"; font-weight: 600; font-display: swap;
+  src: url("/static/fonts/newsreader-ext-600.woff2") format("woff2");
+  unicode-range: U+0100-02AF, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Newsreader"; font-weight: 400; font-display: swap;
+  src: url("/static/fonts/literata-cyr-400.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Newsreader"; font-weight: 600; font-display: swap;
+  src: url("/static/fonts/literata-cyr-600.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Sora"; font-weight: 400; font-display: swap;
+  src: url("/static/fonts/sora-400.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: "Sora"; font-weight: 600; font-display: swap;
+  src: url("/static/fonts/sora-600.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: "Sora"; font-weight: 400; font-display: swap;
+  src: url("/static/fonts/sora-ext-400.woff2") format("woff2");
+  unicode-range: U+0100-02AF, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Sora"; font-weight: 600; font-display: swap;
+  src: url("/static/fonts/sora-ext-600.woff2") format("woff2");
+  unicode-range: U+0100-02AF, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+/* ---- Tokens ---- */
+:root {
+  --bg: #1B2238;
+  --panel: #1F2740;
+  --panel-2: #26304D;
+  --line: rgba(242, 233, 216, .10);
+  --text: #F2E9D8;
+  --muted: #B9B3C9;
+  --faint: #8A85A0;
+  --lamp: #F0B44C;
+  --lamp-pale: #FFE3A3;
+  --lamp-deep: #B9781F;
+  --fiction: #9C8FD9;
+  --nonfiction: #5FB3A6;
+  --danger: #E88B7A;
+  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-sans: "Sora", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --radius: 14px;
+  --tabbar-h: 64px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  color-scheme: dark;
+}
+
+/* ---- Base ---- */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100dvh;
+  background: var(--bg); color: var(--text);
+  font: 400 15px/1.5 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { font-family: var(--font-serif); font-weight: 400; line-height: 1.1; margin: 0 0 .4em; }
+h1 { font-size: 2.1rem; letter-spacing: -.01em; }
+h2 { font-size: 1.45rem; }
+h3 { font-size: 1.15rem; }
+p { margin: 0 0 1em; }
+a { color: var(--lamp); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--lamp); outline-offset: 3px; border-radius: 6px; }
+.muted { color: var(--muted); }
+.serif { font-family: var(--font-serif); }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* The lamp: warm light pooling up from the bottom edge of the screen. */
+.lamp-glow {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(120% 70% at 50% 100%, #5a4320 0%, #2a2a3a 45%, var(--bg) 75%);
+  animation: breathe 9s ease-in-out infinite alternate;
+}
+@keyframes breathe { from { opacity: .85; } to { opacity: 1; } }
+
+/* ---- Layout ---- */
+.page {
+  max-width: 720px; margin: 0 auto;
+  padding: max(20px, env(safe-area-inset-top)) 20px calc(var(--tabbar-h) + var(--safe-b) + 40px);
+}
+.page-head { margin: 8px 0 22px; }
+.page-head .sub { color: var(--muted); font-size: .9rem; margin-top: 6px; }
+.stack > * + * { margin-top: 14px; }
+.row { display: flex; gap: 12px; align-items: center; }
+.spread { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+
+.panel {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 16px 18px;
+}
+
+/* ---- Forms ---- */
+label { display: block; font-size: .85rem; color: var(--muted); }
+label > input, label > select, label > textarea { margin-top: 6px; }
+input, select, textarea {
+  width: 100%; font: inherit; font-size: 16px; color: var(--text);
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;
+  padding: 11px 12px;
+}
+input::placeholder, textarea::placeholder { color: var(--faint); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 0; }
+textarea { min-height: 8em; resize: vertical; font-family: var(--font-serif); font-size: 17px; line-height: 1.55; }
+.field + .field { margin-top: 14px; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line);
+  font: 600 .95rem var(--font-sans); color: var(--text); background: var(--panel-2);
+  text-decoration: none; cursor: pointer;
+}
+.btn-primary { background: var(--lamp); color: #2A1E08; border-color: transparent; }
+.btn-quiet { background: transparent; }
+.btn-danger { color: var(--danger); background: transparent; }
+.btn-block { width: 100%; }
+
+.alert { border-radius: 10px; padding: 10px 12px; font-size: .9rem; background: rgba(232, 139, 122, .12); color: #F5C3B8; }
+.notice { border-radius: 10px; padding: 10px 12px; font-size: .9rem; background: rgba(240, 180, 76, .12); color: var(--lamp-pale); }
+
+/* ---- Tab bar ---- */
+.tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  padding-bottom: var(--safe-b);
+  background: rgba(23, 29, 48, .92);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid var(--line);
+}
+.tabbar ul {
+  list-style: none; margin: 0 auto; padding: 0; max-width: 720px; height: var(--tabbar-h);
+  display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
+}
+.tabbar a {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  font-size: .68rem; color: var(--faint); text-decoration: none; padding: 6px 0;
+}
+.tabbar a svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tabbar a[aria-current="page"] { color: var(--text); }
+.tabbar a[aria-current="page"] svg { stroke: var(--lamp); }
+
+/* The centre tab is the lamp itself. */
+.tabbar .centre a { position: relative; top: -14px; color: var(--lamp-pale); }
+.orb {
+  width: 54px; height: 54px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 38%, var(--lamp-pale), var(--lamp) 60%, var(--lamp-deep));
+  box-shadow: 0 0 26px 6px rgba(240, 180, 76, .38);
+  display: grid; place-items: center;
+}
+.orb svg { stroke: #3A2708 !important; }
+.tabbar .centre a[aria-current="page"] .orb { box-shadow: 0 0 34px 10px rgba(240, 180, 76, .55); }
+
+/* ---- Login ---- */
+.login { min-height: 100dvh; display: grid; place-items: center; padding: 24px 20px calc(24px + var(--safe-b)); }
+.login form { width: 100%; max-width: 360px; }
+.login .orb { width: 64px; height: 64px; margin: 0 auto 22px; }
+.login h1 { text-align: center; margin-bottom: 4px; }
+.login .sub { text-align: center; color: var(--muted); margin-bottom: 26px; }
+.login .btn { margin-top: 22px; }
+
+/* ---- Desktop ---- */
+@media (min-width: 760px) {
+  body { font-size: 16px; }
+  h1 { font-size: 2.6rem; }
+  .page { padding-top: 48px; }
+  .tabbar { left: 50%; right: auto; bottom: 18px; transform: translateX(-50%); width: 520px;
+    border: 1px solid var(--line); border-radius: 999px; padding-bottom: 0; }
+  .tabbar ul { height: 60px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lamp-glow { animation: none; }
+  * { transition: none !important; scroll-behavior: auto !important; }
+}
