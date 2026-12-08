@@ -1,0 +1,34 @@
+# Production stack on the VPS (/opt/books), started by deploy/remote-deploy.sh. The image comes from GHCR at the
+# commit being deployed (IMAGE_TAG in image.env); nothing is built on the server. No host port is published: the
+# shared edge Caddy (/opt/edge) reaches the app over the external `edge` network as `books-web`.
+name: books
+
+services:
+  web:
+    image: ghcr.io/tiserrr/booktracker:${IMAGE_TAG:?set IMAGE_TAG in image.env}
+    env_file: [.env]            # BT_SECRET_KEY (never committed, never printed)
+    environment:
+      BT_DATABASE_URL: sqlite:////data/books.db
+      BT_DATA_DIR: /data
+      BT_SECURE_COOKIES: "true"
+    volumes:
+      - books_data:/data
+    networks:
+      default: {}
+      edge:
+        aliases: [books-web]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    restart: unless-stopped
+    mem_limit: 512m
+
+volumes:
+  books_data:
+
+networks:
+  edge:
+    external: true

@@ -1,0 +1,8 @@
+[Unit]
+Description=BookTracker nightly backup (SQLite + covers)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /opt/books/deploy/backup.sh

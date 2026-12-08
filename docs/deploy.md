@@ -1,0 +1,108 @@
+# Deploying BookTracker
+
+Production runs on the VPS (`162.19.255.143`) as the Compose project **`books`** in `/opt/books`, behind the shared
+edge Caddy (`/opt/edge`) at **https://books.appsforlife.online**. MealPlan and its files are never touched.
+
+## How a deploy works
+
+Every push to `main` runs `.github/workflows/deploy.yml`:
+
+1. **test** — `ruff` and `pytest`.
+2. **build** — builds the image and pushes `ghcr.io/tiserrr/booktracker:<commit sha>`.
+3. **deploy** — copies `compose.yaml` and `deploy/*` to `/opt/books`, then runs
+   `deploy/remote-deploy.sh <sha>` over SSH as `deploy` (the GHCR token goes in on stdin only). The script:
+   pulls the image, `up -d`, waits for `/healthz`, installs `/opt/edge/sites/books.caddy`, validates and reloads the
+   edge Caddy (restoring the previous site file if that fails), and prunes old BookTracker images (keeps the current
+   and previous one).
+
+Migrations run automatically when the container starts (`alembic upgrade head`).
+
+**Rollback:** on the server, set `IMAGE_TAG=<previous sha>` in `/opt/books/image.env`, then
+`docker compose --env-file image.env -f compose.yaml up -d`.
+
+## One-time setup
+
+### On GitHub (Vitalii)
+
+1. Create the repository `tiserrr/booktracker` and push `main`.
+2. Add repository secrets:
+   - `DEPLOY_HOST` — `162.19.255.143`
+   - `DEPLOY_SSH_KEY` — the private key whose public half is in `deploy`'s `authorized_keys` on the VPS.
+3. Optionally create an environment called `production` (the deploy job uses it; add a required reviewer there if
+   you want to approve each deploy).
+
+### DNS (Vitalii)
+
+- A record: `books.appsforlife.online` → `162.19.255.143`. Caddy gets the certificate on the first request.
+
+### On the server (with Vitalii's OK, as `ubuntu` with sudo)
+
+```bash
+sudo install -d -o deploy -g deploy /opt/books
+# Secret key: generated on the server, written straight to the file, never printed.
+sudo -u deploy sh -c 'umask 077; printf "BT_SECRET_KEY=%s\n" "$(openssl rand -hex 32)" > /opt/books/.env'
+```
+
+After the first deploy has copied `deploy/` into `/opt/books`:
+
+```bash
+sudo install -m 644 /opt/books/deploy/books-backup.service /opt/books/deploy/books-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now books-backup.timer
+```
+
+### First user
+
+```bash
+cd /opt/books && docker compose --env-file image.env -f compose.yaml exec web \
+  python -m app.cli create-user vitalii --display-name Vitalii --retellings
+```
+
+It asks for the password twice (at least 8 characters). Then open the site on the iPhone and use
+**Share → Add to Home Screen**.
+
+## Checks after a deploy
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" https://books.appsforlife.online/healthz     # 200
+curl -s -o /dev/null -w "%{http_code}\n" https://mealplan.appsforlife.online/        # still 200
+```
+
+## Backups
+
+`books-backup.timer` runs `deploy/backup.sh` daily at **03:30 UTC** (MealPlan's runs at 03:00). It writes to
+`/var/backups/books`:
+
+- `books-YYYYMMDD.db` — a consistent SQLite copy (SQLite's online backup API, safe while the app runs);
+- `covers-YYYYMMDD.tar.gz` — the downloaded covers;
+
+and deletes files older than 14 days. Run one now with `sudo systemctl start books-backup.service`; see the log with
+`journalctl -u books-backup.service`.
+
+### Pull a backup to the Mac
+
+```bash
+scp ubuntu@162.19.255.143:/var/backups/books/books-$(date -u +%Y%m%d).db ~/Backups/
+```
+
+(The backup directory is root-only; if `scp` is refused, copy the file to `~ubuntu` with `sudo cp` and `chown` first.)
+
+### Restore
+
+```bash
+cd /opt/books
+dc="docker compose --env-file image.env -f compose.yaml"
+$dc stop web
+$dc run --rm --no-deps --user root web sh -c 'rm -f /data/books.db-wal /data/books.db-shm'
+$dc cp /var/backups/books/books-YYYYMMDD.db web:/data/books.db
+$dc run --rm --no-deps --user root web chown 10001:10001 /data/books.db   # the app runs as uid 10001
+$dc start web
+```
+
+## Local development
+
+```bash
+./scripts/dev.sh          # http://localhost:8765, demo user: see scripts/dev_seed.py
+.venv/bin/pytest -q       # unit and UI tests
+.venv/bin/pytest -m docker  # builds and runs the production image (needs Docker)
+```

@@ -1,0 +1,6 @@
+# Site file for the shared edge Caddy. remote-deploy.sh installs it as /opt/edge/sites/books.caddy.
+# No basic auth: BookTracker has its own accounts and login.
+books.appsforlife.online {
+	encode zstd gzip
+	reverse_proxy books-web:8000
+}
