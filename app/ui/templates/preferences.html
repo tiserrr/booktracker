@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Preferences{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>Preferences</h1>
+  <p class="sub">Signed in as {{ user.display_name }} ({{ user.username }})</p>
+</header>
+{% if saved %}<p class="notice saved" role="status">Saved.</p>{% endif %}
+
+<form method="post" action="/account/preferences" class="stack prefs-form">
+  {% if errors %}<div class="alert" role="alert">{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+
+  <section class="panel">
+    <label class="toggle">
+      <span class="toggle-text"><strong>Retellings</strong>
+        <span class="muted small">Retell what you read, by talking or writing. Off hides retellings everywhere; nothing is deleted.</span></span>
+      <input type="checkbox" role="switch" name="retellings_enabled"{% if prefs.retellings_enabled %} checked{% endif %}>
+    </label>
+    {% if prefs.retellings_enabled %}
+    <div class="field sub-field"><label>Retelling language
+      <select name="retelling_language">
+        {% for code, name in languages %}<option value="{{ code }}"{% if prefs.retelling_language == code %} selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select></label></div>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <label class="toggle">
+      <span class="toggle-text"><strong>Track reading time</strong>
+        <span class="muted small">Show a timer and time-based stats. Off hides them; nothing is deleted.</span></span>
+      <input type="checkbox" role="switch" name="track_reading_time"{% if prefs.track_reading_time %} checked{% endif %}>
+    </label>
+  </section>
+
+  <section class="panel">
+    <div class="field"><label>Books to read in {{ year }} <span class="muted">(optional)</span>
+      <input name="goal" value="{{ goal or '' }}" inputmode="numeric" pattern="[0-9]*" placeholder="e.g. 30"></label></div>
+    <div class="field"><label>Time zone
+      <select name="timezone">
+        {% for tz in timezones %}<option value="{{ tz }}"{% if prefs.timezone == tz %} selected{% endif %}>{{ tz.replace("_", " ") }}</option>{% endfor %}
+      </select></label></div>
+  </section>
+
+  <button class="btn btn-primary btn-block" type="submit">Save preferences</button>
+</form>
+
+<form method="post" action="/account/password" class="stack password-form" autocomplete="on">
+  <h2>Change password</h2>
+  {% if pw_error %}<p class="alert" role="alert">{{ pw_error }}</p>{% endif %}
+  <input type="text" name="username" value="{{ user.username }}" autocomplete="username" hidden>
+  <div class="field"><label>Current password <input type="password" name="current" autocomplete="current-password" required></label></div>
+  <div class="field"><label>New password <input type="password" name="new" autocomplete="new-password" minlength="8" required></label></div>
+  <div class="field"><label>Repeat new password <input type="password" name="repeat" autocomplete="new-password" minlength="8" required></label></div>
+  <button class="btn btn-block" type="submit">Change password</button>
+</form>
+
+<form method="post" action="/logout" class="danger-zone">
+  <button class="btn btn-quiet btn-block" type="submit">Log out</button>
+</form>
+{% endblock %}
