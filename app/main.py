@@ -1,15 +1,36 @@
-from fastapi import FastAPI
+from pathlib import Path
 
+from fastapi import FastAPI, Request
+from fastapi.responses import RedirectResponse
+from fastapi.templating import Jinja2Templates
+
+from app import auth
+from app.api import books as books_api
 from app.config import Settings
+from app.db import make_engine, make_sessionmaker
+from app.ui import routes as ui_routes
+
+HERE = Path(__file__).parent
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     app = FastAPI(title="BookTracker")
     app.state.settings = settings
+    app.state.engine = make_engine(settings.database_url)
+    app.state.sessionmaker = make_sessionmaker(app.state.engine)
+    app.state.templates = Jinja2Templates(directory=HERE / "ui" / "templates")
+    app.state.rate_limiter = auth.RateLimiter()
+
+    @app.exception_handler(auth.LoginRequired)
+    def _login_required(request: Request, exc: auth.LoginRequired):
+        return RedirectResponse(f"/login?next={exc.next_path}", status_code=303)
 
     @app.get("/healthz")
     def healthz():
         return {"status": "ok"}
 
+    app.include_router(auth.router)
+    app.include_router(books_api.router, prefix="/api/v1")
+    app.include_router(ui_routes.router)
     return app
