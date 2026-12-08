@@ -339,8 +339,71 @@ legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: 6px;
 .scrim { position: fixed; inset: 0; z-index: 25; background: rgba(10, 13, 24, .6); }
 .notice.saved { background: rgba(95, 179, 166, .14); color: #BFE6DF; }
 
+/* ---- Charts (shared) ---- */
+.chart { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { font-family: var(--font-sans); fill: var(--muted); }
+.chart .axis { font-size: 9px; fill: var(--faint); }
+.chart .legend { font-size: 10px; fill: var(--muted); }
+.chart .ring-num { font-family: var(--font-serif); fill: var(--text); }
+.chart .ring-sub { fill: var(--muted); }
+.chart .bar-group:hover path, .chart .rating-bar:hover path { filter: brightness(1.15); }
+.chart .day:hover { stroke: var(--text); stroke-width: 1; }
+.goal-ring { max-width: 168px; margin: 0 auto; }
+.center { text-align: center; }
+
+/* ---- Home ---- */
+.home-head { text-align: left; }
+.home-goal { margin: 4px 0 18px; }
+.home-goal .goal-ring .ring-arc { filter: drop-shadow(0 0 10px rgba(240, 180, 76, .45)); }
+.key-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 22px; }
+.key-numbers div { text-align: center; }
+.key-numbers dd { margin: 0; font: 400 1.6rem/1.1 var(--font-serif); color: var(--text); font-variant-numeric: tabular-nums; }
+.key-numbers dt { font-size: .75rem; color: var(--muted); }
+.key-numbers div { display: flex; flex-direction: column-reverse; }
+.home-chart { margin-bottom: 26px; }
+.home-current h2 { margin-bottom: 4px; }
+
+/* ---- Stats ---- */
+.no-glow .lamp-glow { display: none; }
+.year-tabs { margin-top: 14px; margin-bottom: 0; }
+.stats-grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.stats-grid > * { min-width: 0; }
+.stat h2 { font-size: 1.1rem; margin-bottom: 8px; color: var(--muted); font-family: var(--font-sans); font-weight: 600; }
+.stat > p:last-child, .stat > .chart:last-child { margin-bottom: 0; }
+.big { font: 400 2.3rem/1 var(--font-serif); color: var(--text); margin: 0 0 10px; font-variant-numeric: tabular-nums; }
+.big.inline { font-size: 1.6rem; margin: 0; }
+.goal-row { display: flex; align-items: center; gap: 16px; }
+.goal-row .goal-ring { width: 120px; margin: 0; flex: none; }
+.goal-row p { margin: 0; }
+.calendar-wrap { overflow-x: auto; }
+.calendar-wrap .calendar { min-width: 380px; }
+.mini-list { list-style: none; margin: 0; padding: 0; }
+.mini-list li { display: flex; flex-direction: column; padding: 8px 0; border-top: 1px solid var(--line); }
+.mini-list li:first-child { border-top: 0; }
+.mini-list a { color: var(--text); text-decoration: none; font-family: var(--font-serif); font-size: 1.02rem; }
+.mini-list a:hover { text-decoration: underline; }
+ol.mini-list.top { counter-reset: top; margin-top: 10px; }
+.pair { display: flex; gap: 28px; margin: 0; flex-wrap: wrap; }
+.pair dd { margin: 0; font: 400 1.6rem/1.15 var(--font-serif); color: var(--text); }
+.pair dd.small { font: .78rem var(--font-sans); color: var(--muted); }
+.pair dt { font-size: .78rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.pair div { display: flex; flex-direction: column; }
+.pair dt { order: 2; } .pair dd.small { order: 3; }
+.sw { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+.sw.f, .split .f, .ybar .f { background: #9C8FD9; }
+.sw.n, .split .n, .ybar .n { background: #36A391; }
+.split { display: flex; gap: 2px; height: 10px; border-radius: 4px; overflow: hidden; margin: 6px 0 14px; }
+.year-bars { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.year-bars li { display: grid; grid-template-columns: 44px 1fr 28px; align-items: center; gap: 10px; }
+.year-bars a { color: var(--muted); font-size: .85rem; text-decoration: none; }
+.ybar { display: flex; gap: 2px; height: 12px; }
+.ybar span { border-radius: 0 3px 3px 0; min-width: 0; }
+.ybar .f { border-radius: 0; }
+
 /* ---- Desktop ---- */
 @media (min-width: 760px) {
+  .stats-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .stat.wide { grid-column: 1 / -1; }
   body { font-size: 16px; }
   h1 { font-size: 2.6rem; }
   .page { padding-top: 48px; }

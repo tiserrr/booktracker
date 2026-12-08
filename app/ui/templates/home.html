@@ -1,7 +1,47 @@
 {% extends "base.html" %}
+{% from "partials/cover.html" import cover %}
 {% block title %}Home{% endblock %}
 {% block content %}
-<header class="page-head">
+<header class="page-head home-head">
   <h1>{{ greeting }}, {{ user.display_name }}</h1>
+  <p class="sub">{% if streak %}Day {{ streak }} of your reading streak.{% else %}Start a streak today.{% endif %}</p>
 </header>
+
+<section class="home-goal" aria-label="{{ year }} goal">
+  {{ ring | safe }}
+  {% if not goal.goal %}<p class="muted small center"><a href="/account/preferences">Set a {{ year }} goal</a></p>{% endif %}
+</section>
+
+<dl class="key-numbers">
+  <div><dt>pages</dt><dd>{{ pages | fmt_num }}</dd></div>
+  <div><dt>pages a day</dt><dd>{{ pace | fmt_num }}</dd></div>
+  <div><dt>days per book</dt><dd>{{ days_per_book | fmt_num }}</dd></div>
+</dl>
+
+<section class="home-chart" aria-label="Books per month">
+  {{ bars | safe }}
+</section>
+
+<section class="home-current">
+  <h2>On the go</h2>
+  {% if current %}
+  <ul class="book-list">
+    {% for c in current %}
+    <li><a class="book-row" href="/books/{{ c.book.id }}">
+      {{ cover(c.book) }}
+      <div class="book-row-body">
+        <span class="book-title">{{ c.book.title }}</span>
+        {% if c.book.authors %}<span class="muted book-author">{{ c.book.authors }}</span>{% endif %}
+        {% if c.fraction is not none %}
+        <span class="progress" aria-label="{{ (c.fraction * 100) | round | int }}% read"><span style="width: {{ (c.fraction * 100) | round(1) }}%"></span></span>
+        <span class="muted small">{{ (c.fraction * 100) | round | int }}%{% if c.eta %} · finish around {{ c.eta | fmt_date(today) }}{% endif %}</span>
+        {% endif %}
+      </div>
+    </a></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">Nothing on the go. <a href="/library?shelf=want">Pick your next book</a>.</p>
+  {% endif %}
+</section>
 {% endblock %}

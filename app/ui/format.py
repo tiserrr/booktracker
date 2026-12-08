@@ -1,3 +1,5 @@
+import math
+
 """Display helpers shared by templates: progress labels, durations, dates."""
 from datetime import date
 
@@ -46,6 +48,13 @@ def fmt_clock(seconds: int | None) -> str:
     return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
 
 
+def fmt_num(v: float | None, digits: int = 0) -> str:
+    """8,412 / 31.5 — never 'None' or 'nan'."""
+    if v is None or math.isnan(v):
+        return "–"
+    return f"{v:,.{digits}f}"
+
+
 def fmt_date(d: date | None, today: date | None = None) -> str:
     if d is None:
         return ""
@@ -78,6 +87,6 @@ def cover_url(path: str | None) -> str | None:
 
 
 FILTERS = {
-    "progress_label": progress_label, "fmt_clock": fmt_clock, "fmt_duration": fmt_duration, "fmt_date": fmt_date,
+    "progress_label": progress_label, "fmt_clock": fmt_clock, "fmt_num": fmt_num, "fmt_duration": fmt_duration, "fmt_date": fmt_date,
     "fmt_value": fmt_value, "fmt_pace": fmt_pace, "fmt_rating": fmt_rating, "cover_url": cover_url,
 }

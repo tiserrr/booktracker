@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% from "partials/cover.html" import cover %}
+{% block title %}Stats{% endblock %}
+{% block body_attrs %} class="no-glow"{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>{{ year if year else "All time" }}</h1>
+  <nav class="shelf-tabs year-tabs" aria-label="Year">
+    {% for y in years %}<a href="/stats?year={{ y }}"{% if y == year %} aria-current="page"{% endif %}>{{ y }}</a>{% endfor %}
+    <a href="/stats?year=all"{% if year is none %} aria-current="page"{% endif %}>All time</a>
+  </nav>
+</header>
+
+<div class="stats-grid">
+{# 1. books #}
+<section class="panel stat">
+  <h2>Books finished</h2>
+  <p class="big">{{ finished_count }}</p>
+  {% if year %}
+    {% if finished_count %}{{ month_bars | safe }}{% else %}<p class="muted">Finish a book to see it here.</p>{% endif %}
+  {% else %}
+    {% if per_year %}
+    <ul class="year-bars">
+      {% for y in per_year %}
+      <li><a href="/stats?year={{ y.year }}">{{ y.year }}</a>
+        <span class="ybar" title="{{ y.fiction }} fiction, {{ y.nonfiction }} non-fiction">
+          <span class="f" style="width: {{ 100 * y.fiction / per_year_peak }}%"></span><span class="n" style="width: {{ 100 * y.nonfiction / per_year_peak }}%"></span></span>
+        <span class="muted small">{{ y.fiction + y.nonfiction }}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">Finish a book to see it here.</p>{% endif %}
+  {% endif %}
+</section>
+
+{# 3. goal #}
+{% if year %}
+<section class="panel stat">
+  <h2>Goal</h2>
+  {% if goal.goal %}
+  <div class="goal-row">{{ ring | safe }}
+    <p>{% if goal.ahead_by >= 0.5 %}{{ goal.ahead_by | fmt_num(1) }} books ahead of pace.{% elif goal.ahead_by <= -0.5 %}{{ (-goal.ahead_by) | fmt_num(1) }} books behind pace.{% else %}Right on pace.{% endif %}</p></div>
+  {% else %}<p class="muted">No goal for {{ year }}. <a href="/account/preferences">Set one</a>.</p>{% endif %}
+</section>
+{% endif %}
+
+{# 2. pages #}
+<section class="panel stat">
+  <h2>Pages</h2>
+  <p class="big">{{ pages_total | fmt_num }}</p>
+  {% if year %}
+    {% if has_pages %}
+      {% if pages_per_day %}<p class="muted small">{{ pages_per_day | fmt_num }} pages a day on average</p>{% endif %}
+      {{ pages_bars | safe }}
+    {% else %}<p class="muted">Log progress on a book to see pages here.</p>{% endif %}
+  {% endif %}
+</section>
+
+{# 4. streak #}
+<section class="panel stat wide">
+  <h2>Reading days</h2>
+  <p>{% if streak %}<span class="big inline">{{ streak }}</span> day streak · {% endif %}<span class="muted">{{ reading_days_count }} days in the last 26 weeks</span></p>
+  <div class="calendar-wrap">{{ calendar | safe }}</div>
+</section>
+
+{# 5. current #}
+<section class="panel stat">
+  <h2>On the go</h2>
+  {% if current %}
+  <ul class="mini-list">
+    {% for c in current %}
+    <li><a href="/books/{{ c.book.id }}">{{ c.book.title }}</a>
+      <span class="muted small">{% if c.fraction is not none %}{{ (c.fraction * 100) | round | int }}%{% endif %}{% if c.pace %} · {{ c.pace | fmt_pace(c.read.progress_unit) }}{% endif %}{% if c.eta %} · finish around {{ c.eta | fmt_date(today) }}{% endif %}</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted">Start a book to see its pace here.</p>{% endif %}
+</section>
+
+{# 6. days per book #}
+<section class="panel stat">
+  <h2>Per book</h2>
+  {% if days_per_book is not none %}
+  <dl class="pair"><div><dt>days</dt><dd>{{ days_per_book | fmt_num }}</dd></div>
+    <div><dt>pages</dt><dd>{{ avg_pages | fmt_num }}</dd></div></dl>
+  {% else %}<p class="muted">Finish a book to see it here.</p>{% endif %}
+</section>
+
+{# 7. fiction / non-fiction #}
+<section class="panel stat">
+  <h2>Fiction and non-fiction</h2>
+  {% set fb, nb = kind.fiction.books, kind.nonfiction.books %}
+  {% if fb + nb %}
+  <div class="split" role="img" aria-label="{{ fb }} fiction and {{ nb }} non-fiction books">
+    <span class="f" style="flex: {{ fb }}"></span><span class="n" style="flex: {{ nb }}"></span></div>
+  <dl class="pair"><div><dt><i class="sw f"></i>Fiction</dt><dd>{{ fb }}</dd><dd class="muted small">{{ kind.fiction.pages | fmt_num }} pages</dd></div>
+    <div><dt><i class="sw n"></i>Non-fiction</dt><dd>{{ nb }}</dd><dd class="muted small">{{ kind.nonfiction.pages | fmt_num }} pages</dd></div></dl>
+  {% else %}<p class="muted">Finish a book to see it here.</p>{% endif %}
+</section>
+
+{# 8. ratings #}
+<section class="panel stat">
+  <h2>Ratings</h2>
+  {% if ratings.top %}
+  {{ ratings_svg | safe }}
+  <ol class="mini-list top">
+    {% for b in ratings.top %}<li><a href="/books/{{ b.id }}">{{ b.title }}</a></li>{% endfor %}
+  </ol>
+  {% else %}<p class="muted">Rate a book when you finish it to see it here.</p>{% endif %}
+</section>
+
+{# 9. series #}
+<section class="panel stat">
+  <h2>Series</h2>
+  {% if series %}
+  <ul class="mini-list">
+    {% for s in series %}
+    <li><span>{{ s.series.name }}</span>
+      <span class="muted small">read {{ s.finished_numbers | map("string") | map("replace", ".0", "") | join(", ") }} ·
+      {% if s.next_book %}next: <a href="/books/{{ s.next_book.id }}">{{ s.next_book.title }}</a>{% else %}next (#{{ '%g' % s.next_number }}) not in your library yet{% endif %}</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted">Finish a book that's part of a series to track it here.</p>{% endif %}
+</section>
+
+{# 10. retellings #}
+{% if retellings is defined %}
+<section class="panel stat">
+  <h2>Retellings</h2>
+  {% if retellings.words_total or retellings.with_retelling %}
+  <p><span class="big inline">{{ retellings.words_total | fmt_num }}</span> words</p>
+  <p class="muted small">{{ retellings.with_retelling }} finished {{ "book" if retellings.with_retelling == 1 else "books" }} retold, {{ retellings.without_retelling }} without</p>
+  {% if retellings.books_without %}
+  <details><summary class="small">Books without a retelling</summary>
+    <ul class="mini-list">{% for b in retellings.books_without %}<li><a href="/books/{{ b.id }}">{{ b.title }}</a></li>{% endfor %}</ul></details>
+  {% endif %}
+  {% else %}<p class="muted">Record a retelling to see it here.</p>{% endif %}
+</section>
+{% endif %}
+
+{# time #}
+{% if time is defined %}
+<section class="panel stat">
+  <h2>Reading time</h2>
+  {% if time.hours_total %}
+  <dl class="pair"><div><dt>hours</dt><dd>{{ time.hours_total | fmt_num(1) }}</dd></div>
+    {% if time.avg_session_minutes %}<div><dt>minutes a session</dt><dd>{{ time.avg_session_minutes | fmt_num }}</dd></div>{% endif %}
+    {% if time.pages_per_hour %}<div><dt>pages an hour</dt><dd>{{ time.pages_per_hour | fmt_num }}</dd></div>{% endif %}</dl>
+  {% if not time.pages_per_hour %}<p class="muted small">Reading speed shows once three timed sessions look plausible.</p>{% endif %}
+  {% else %}<p class="muted">Time a reading session to see it here.</p>{% endif %}
+</section>
+{% endif %}
+</div>
+{% endblock %}
