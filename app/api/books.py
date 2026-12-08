@@ -1,11 +1,101 @@
-from fastapi import APIRouter, Depends
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel, field_validator
+from sqlalchemy.orm import Session
 
 from app import models
 from app.auth import current_user
+from app.db import get_db
+from app.domain import library
+from app.domain.library import Action, BookIn, Unit
+from app.domain.ownership import NotFound, get_owned
 
 router = APIRouter()
 
 
+def book_out(b: models.Book) -> dict:
+    return {
+        "id": b.id, "title": b.title, "authors": b.authors, "kind": b.kind, "format": b.format,
+        "total_pages": b.total_pages, "total_minutes": b.total_minutes, "isbn": b.isbn, "publisher": b.publisher,
+        "series": b.series.name if b.series else None, "series_number": b.series_number,
+        "cover_path": b.cover_path, "shelf": library.shelf(b),
+        "reads": [read_out(r) for r in sorted(b.reads, key=lambda r: r.id)],
+    }
+
+
+def read_out(r: models.Read) -> dict:
+    return {
+        "id": r.id, "book_id": r.book_id, "status": r.status, "progress_unit": r.progress_unit,
+        "started_on": r.started_on, "finished_on": r.finished_on, "rating": r.rating,
+    }
+
+
+class ReadIn(BaseModel):
+    started_on: date
+    unit: Unit | None = None
+
+
+class StatusIn(BaseModel):
+    on: date
+    rating: float | None = None
+
+    @field_validator("rating")
+    @classmethod
+    def _rating(cls, v):
+        return library.valid_rating(v)
+
+
+def _owned_book(db, user, book_id):
+    try:
+        return get_owned(db, models.Book, book_id, user)
+    except NotFound:
+        raise HTTPException(404, "Book not found")
+
+
 @router.get("/books")
-def list_books(user: models.User = Depends(current_user)):
-    return []
+def list_books(q: str = "", shelf: str | None = None, user: models.User = Depends(current_user),
+               db: Session = Depends(get_db)):
+    return [book_out(b) for b in library.search_books(db, user, q, shelf)]
+
+
+@router.post("/books", status_code=201)
+def create_book(data: BookIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    return book_out(library.create_book(db, user, data))
+
+
+@router.get("/books/{book_id}")
+def get_book(book_id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    return book_out(_owned_book(db, user, book_id))
+
+
+@router.patch("/books/{book_id}")
+def update_book(book_id: int, data: BookIn, user: models.User = Depends(current_user),
+                db: Session = Depends(get_db)):
+    _owned_book(db, user, book_id)
+    return book_out(library.update_book(db, user, book_id, data))
+
+
+@router.delete("/books/{book_id}", status_code=204)
+def delete_book(book_id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    _owned_book(db, user, book_id)
+    library.delete_book(db, user, book_id)
+    return Response(status_code=204)
+
+
+@router.post("/books/{book_id}/reads", status_code=201)
+def start_read(book_id: int, data: ReadIn, user: models.User = Depends(current_user),
+               db: Session = Depends(get_db)):
+    _owned_book(db, user, book_id)
+    return read_out(library.start_read(db, user, book_id, data.started_on, data.unit))
+
+
+@router.post("/reads/{read_id}/{action}")
+def change_status(read_id: int, action: Action, data: StatusIn, user: models.User = Depends(current_user),
+                  db: Session = Depends(get_db)):
+    try:
+        return read_out(library.change_read_status(db, user, read_id, action, data.on, data.rating))
+    except NotFound:
+        raise HTTPException(404, "Read not found")
+    except library.InvalidTransition as e:
+        raise HTTPException(409, str(e))
