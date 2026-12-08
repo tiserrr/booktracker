@@ -8,6 +8,7 @@ from app import auth
 from app.api import books as books_api
 from app.api import covers as covers_api
 from app.api import sessions as sessions_api
+from app.api import timer as timer_api
 from app.config import Settings
 from app.db import make_engine, make_sessionmaker
 from app.domain.openlibrary import default_client
@@ -37,6 +38,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(books_api.router, prefix="/api/v1")
     app.include_router(sessions_api.router, prefix="/api/v1")
+    app.include_router(timer_api.router, prefix="/api/v1")
     app.include_router(covers_api.router)
     app.include_router(ui_routes.router)
     return app
