@@ -15,6 +15,7 @@ from app.config import Settings
 from app.db import make_engine, make_sessionmaker
 from app.domain.openlibrary import default_client
 from app.ui import routes as ui_routes
+from app.ui.format import FILTERS
 
 HERE = Path(__file__).parent
 
@@ -26,6 +27,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = make_engine(settings.database_url)
     app.state.sessionmaker = make_sessionmaker(app.state.engine)
     app.state.templates = Jinja2Templates(directory=HERE / "ui" / "templates")
+    app.state.templates.env.filters.update(FILTERS)
+    app.state.templates.env.globals["progress_label"] = FILTERS["progress_label"]
     app.state.rate_limiter = auth.RateLimiter()
     app.state.http_client_factory = default_client
 

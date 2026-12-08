@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}{{ "Edit book" if book else "Add book" }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <a class="back" href="{{ '/books/%d' % book.id if book else '/library' }}">{{ "Back to book" if book else "Library" }}</a>
+  <h1>{{ "Edit book" if book else "Add book" }}</h1>
+</header>
+
+{% if not book %}
+<section class="panel lookup">
+  <label for="lookup-q">Find it on Open Library</label>
+  <input id="lookup-q" type="search" name="q" placeholder="Title or ISBN" autocomplete="off"
+         hx-get="/books/lookup" hx-trigger="input changed delay:500ms, search" hx-target="#lookup-results"
+         hx-indicator="#lookup-results">
+  <div id="lookup-results" aria-live="polite"></div>
+  <p class="muted small">Not there? Fill in the fields below yourself.</p>
+</section>
+{% endif %}
+
+<form method="post" action="{{ '/books/%d/edit' % book.id if book else '/books/new' }}" class="stack book-form" id="book-form">
+  {% if errors %}<div class="alert" role="alert">{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+  <input type="hidden" name="cover_url" value="{{ values.cover_url or '' }}">
+  <div id="cover-preview" class="cover-preview"></div>
+  <div class="field"><label>Title <input name="title" value="{{ values.title or '' }}" required maxlength="500"></label></div>
+  <div class="field"><label>Author <input name="authors" value="{{ values.authors or '' }}"></label></div>
+  <fieldset class="segmented">
+    <legend>Kind</legend>
+    <label><input type="radio" name="kind" value="fiction" {% if values.kind != "nonfiction" %}checked{% endif %}> Fiction</label>
+    <label><input type="radio" name="kind" value="nonfiction" {% if values.kind == "nonfiction" %}checked{% endif %}> Non-fiction</label>
+  </fieldset>
+  <div class="two">
+    <div class="field"><label>Pages <input name="total_pages" inputmode="numeric" pattern="[0-9]*" value="{{ values.total_pages or '' }}"></label></div>
+    <div class="field"><label>Format
+      <select name="format">
+        {% for v, l in [("paper", "Paper"), ("ebook", "E-book"), ("audio", "Audiobook")] %}
+        <option value="{{ v }}" {% if values.format == v %}selected{% endif %}>{{ l }}</option>
+        {% endfor %}
+      </select></label></div>
+  </div>
+  <div class="two">
+    <div class="field"><label>Series <input name="series_name" value="{{ values.series_name or '' }}" placeholder="Optional"></label></div>
+    <div class="field narrow"><label>Number <input name="series_number" inputmode="decimal" value="{{ values.series_number }}" placeholder="#"></label></div>
+  </div>
+  <details class="more"{% if values.total_minutes or values.isbn or values.publisher %} open{% endif %}>
+    <summary>More details</summary>
+    <div class="field"><label>Audiobook length, minutes <input name="total_minutes" inputmode="numeric" pattern="[0-9]*" value="{{ values.total_minutes or '' }}"></label></div>
+    <div class="field"><label>ISBN <input name="isbn" value="{{ values.isbn or '' }}"></label></div>
+    <div class="field"><label>Publisher <input name="publisher" value="{{ values.publisher or '' }}"></label></div>
+  </details>
+  <button class="btn btn-primary btn-block" type="submit">{{ "Save changes" if book else "Add book" }}</button>
+</form>
+
+{% if book %}
+<form method="post" action="/books/{{ book.id }}/delete" class="danger-zone" data-confirm="Delete “{{ book.title }}” with all its reads, sessions and retellings? This can't be undone.">
+  <button class="btn btn-danger" type="submit">Delete book</button>
+</form>
+{% endif %}
+{% endblock %}

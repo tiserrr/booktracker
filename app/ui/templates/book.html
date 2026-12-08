@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "partials/cover.html" import cover %}
+{% block title %}{{ book.title }}{% endblock %}
+{% block content %}
+{% set sm = summary %}
+{% set read = sm.read %}
+<a class="back" href="/library">Library</a>
+
+<header class="book-head">
+  {{ cover(book, "lg") }}
+  <div class="book-head-body">
+    <span class="kind kind-{{ book.kind }}">{{ "Non-fiction" if book.kind == "nonfiction" else "Fiction" }}</span>
+    <h1>{{ book.title }}</h1>
+    {% if book.authors %}<p class="muted author">{{ book.authors }}</p>{% endif %}
+    {% if book.series %}<p class="series">{{ book.series.name }}{% if book.series_number is not none %}, book {{ '%g' % book.series_number }}{% endif %}</p>{% endif %}
+    <p class="muted small">{% if book.total_pages %}{{ book.total_pages }} pages{% endif %}{% if book.total_minutes %}{% if book.total_pages %} · {% endif %}{{ book.total_minutes | fmt_value("minutes") }} audio{% endif %}</p>
+  </div>
+</header>
+
+<section class="panel status-panel">
+  {% if read is none %}
+    <p class="muted">Not started yet.</p>
+  {% elif read.status in ("reading", "paused") %}
+    {% if sm.fraction is not none %}
+    <div class="spread small"><span>{{ (sm.fraction * 100) | round | int }}% read{% if sm.last is not none %} · {{ sm.last | fmt_value(read.progress_unit) }}{% endif %}</span>
+      {% if read.status == "paused" %}<span class="muted">Paused</span>{% endif %}</div>
+    <span class="progress progress-lg"><span style="width: {{ (sm.fraction * 100) | round(1) }}%"></span></span>
+    {% else %}<p class="muted">{{ "Paused." if read.status == "paused" else "Reading — no progress logged yet." }}</p>{% endif %}
+    {% if sm.pace %}<p class="muted small pace">{{ sm.pace | fmt_pace(read.progress_unit) }}{% if sm.eta %} · finish around {{ sm.eta | fmt_date(today) }}{% endif %}</p>{% endif %}
+    {% if read.started_on %}<p class="muted small">Started {{ read.started_on | fmt_date(today) }}</p>{% endif %}
+  {% elif read.status == "finished" %}
+    <p>Finished {{ read.finished_on | fmt_date(today) }}{% if read.rating %} <span class="stars-inline" aria-label="Rated {{ read.rating }} of 5">{{ read.rating | fmt_rating }}</span>{% endif %}</p>
+    {% if read.started_on and read.finished_on %}<p class="muted small">{{ (read.finished_on - read.started_on).days + 1 }} days, from {{ read.started_on | fmt_date(today) }}</p>{% endif %}
+  {% else %}
+    <p class="muted">Abandoned {{ read.finished_on | fmt_date(today) }}.</p>
+  {% endif %}
+
+  <div class="actions">
+    {% if read is none %}
+      <form method="post" action="/books/{{ book.id }}/start"><button class="btn btn-primary">Start reading</button></form>
+    {% elif read.status in ("reading", "paused") %}
+      {% if read.status == "reading" %}<a class="btn btn-primary" href="/record?read={{ read.id }}">{{ "Record" if prefs.retellings_enabled else "Log progress" }}</a>
+      <form method="post" action="/reads/{{ read.id }}/pause"><button class="btn">Pause</button></form>
+      {% else %}<form method="post" action="/reads/{{ read.id }}/resume"><button class="btn btn-primary">Resume</button></form>{% endif %}
+      <details class="finish">
+        <summary class="btn">Finish</summary>
+        <form method="post" action="/reads/{{ read.id }}/finish" class="finish-form">
+          <fieldset class="rating">
+            <legend>Your rating <span class="muted">(optional)</span></legend>
+            <div class="stars">
+              {% for v in [5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5] %}
+              <input type="radio" id="r{{ v }}" name="rating" value="{{ v }}"><label for="r{{ v }}" class="{{ 'half' if v % 1 else 'full' }}" title="{{ v }}"><span class="visually-hidden">{{ v }} stars</span></label>
+              {% endfor %}
+            </div>
+          </fieldset>
+          <button class="btn btn-primary" type="submit">Mark as finished</button>
+        </form>
+      </details>
+      <form method="post" action="/reads/{{ read.id }}/abandon" data-confirm="Abandon “{{ book.title }}”? You can always read it again later."><button class="btn btn-quiet">Abandon</button></form>
+    {% else %}
+      <form method="post" action="/books/{{ book.id }}/start"><button class="btn btn-primary">Read again</button></form>
+    {% endif %}
+    <a class="btn btn-quiet" href="/books/{{ book.id }}/edit">Edit book</a>
+  </div>
+</section>
+
+{% set any_sessions = reads | selectattr("1") | list %}
+<section class="sessions-section">
+  <h2>{{ "Retellings & progress" if prefs.retellings_enabled else "Progress" }}</h2>
+  {% if not any_sessions %}
+    <p class="muted">No sessions yet.{% if read and read.status == "reading" %} <a href="/record?read={{ read.id }}">{{ "Record a retelling" if prefs.retellings_enabled else "Log your progress" }}</a>.{% endif %}</p>
+  {% endif %}
+  {% for r, rows in reads %}
+    {% if rows %}
+      {% if reads | length > 1 %}<h3 class="read-heading">Read {{ loop.revindex }}{% if r.started_on %} · started {{ r.started_on | fmt_date(today) }}{% endif %}</h3>{% endif %}
+      <ul class="session-list">
+        {% for row in rows %}{% set read = r %}{% include "partials/session_item.html" %}{% endfor %}
+      </ul>
+    {% endif %}
+  {% endfor %}
+</section>
+
+{% if notes %}
+<section class="notes-section">
+  <h2>Notes</h2>
+  <ul class="note-list">
+    {% for n in notes %}
+    <li class="note"><span class="muted small">{{ n.date | fmt_date(today) }}{% if n.page %} · p. {{ n.page }}{% endif %}</span>
+      {% if n.text %}<p>{{ n.text }}</p>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,18 @@
+{% if results %}
+<ul class="lookup-list">
+  {% for c in results %}
+  <li class="lookup-item">
+    {% if c.cover_url %}<img class="cover cover-sm" src="{{ c.cover_url | replace("-L.jpg", "-M.jpg") }}" alt="" loading="lazy">{% else %}<div class="cover cover-sm spine spine-fiction" aria-hidden="true"></div>{% endif %}
+    <div class="lookup-body">
+      <span class="book-title">{{ c.title }}</span>
+      <span class="muted small">{{ c.authors }}{% if c.total_pages %} · {{ c.total_pages }} pages{% endif %}{% if c.publisher %} · {{ c.publisher }}{% endif %}</span>
+    </div>
+    <button type="button" class="btn btn-quiet use-candidate"
+            data-title="{{ c.title }}" data-authors="{{ c.authors }}" data-total_pages="{{ c.total_pages or '' }}"
+            data-isbn="{{ c.isbn or '' }}" data-publisher="{{ c.publisher or '' }}" data-cover_url="{{ c.cover_url or '' }}">Use this</button>
+  </li>
+  {% endfor %}
+</ul>
+{% elif q | length >= 2 %}
+<p class="muted small">Nothing found for “{{ q }}”.</p>
+{% endif %}

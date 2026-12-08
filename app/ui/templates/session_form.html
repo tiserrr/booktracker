@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Edit session{% endblock %}
+{% block content %}
+<header class="page-head">
+  <a class="back" href="/books/{{ book.id }}">{{ book.title }}</a>
+  <h1>Edit session</h1>
+</header>
+<form method="post" action="/sessions/{{ s.id }}/edit" class="stack">
+  {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+  <div class="two">
+    <div class="field"><label>Date <input type="date" name="date" value="{{ s.date.isoformat() }}" required></label></div>
+    <div class="field"><label>{{ {"pages": "Stopped at page", "percent": "Stopped at, %", "minutes": "Listened up to, minutes"}[read.progress_unit] }}
+      <input name="progress_end" inputmode="decimal" value="{{ '%g' % s.progress_end if s.progress_end is not none else '' }}"></label></div>
+  </div>
+  {% if prefs.track_reading_time %}
+  <div class="field"><label>Reading time, minutes <input name="duration_minutes" inputmode="numeric" value="{{ (s.duration_seconds / 60) | round | int if s.duration_seconds else '' }}"></label></div>
+  {% endif %}
+  {% if prefs.retellings_enabled %}
+  <div class="field"><label>Retelling <textarea name="retelling_text" lang="uk" rows="10">{{ s.retelling_text or '' }}</textarea></label></div>
+  {% endif %}
+  <button class="btn btn-primary btn-block" type="submit">Save changes</button>
+</form>
+<form method="post" action="/sessions/{{ s.id }}/delete" class="danger-zone" data-confirm="Delete this session? This can't be undone.">
+  <button class="btn btn-danger" type="submit">Delete session</button>
+</form>
+{% endblock %}

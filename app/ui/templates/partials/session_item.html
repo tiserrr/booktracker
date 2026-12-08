@@ -1,0 +1,18 @@
+{# row: {"s": session, "start": progress before it}; read: the session's read #}
+{% set s = row.s %}
+<li class="session">
+  <div class="session-head">
+    <span class="session-date">{{ s.date | fmt_date(today) }}</span>
+    {% if s.progress_end is not none %}<span class="session-range">{{ progress_label(row.start, s.progress_end, read.progress_unit) }}</span>{% endif %}
+    {% if prefs.track_reading_time and s.duration_seconds %}<span class="muted">{{ s.duration_seconds | fmt_duration }}</span>{% endif %}
+    <span class="session-actions">
+      <a href="/sessions/{{ s.id }}/edit">Edit</a>
+      <form method="post" action="/sessions/{{ s.id }}/delete" data-confirm="Delete this session from {{ s.date | fmt_date(today) }}?">
+        <button type="submit" class="link-btn">Delete</button>
+      </form>
+    </span>
+  </div>
+  {% if prefs.retellings_enabled and s.retelling_text %}
+  <div class="retelling" lang="uk">{{ s.retelling_text }}</div>
+  {% endif %}
+</li>

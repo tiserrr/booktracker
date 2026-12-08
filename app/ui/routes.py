@@ -8,18 +8,11 @@ from app import models
 from app.auth import current_user
 from app.db import get_db
 from app.domain.preferences import get_prefs, user_now
+from app.ui import books
+from app.ui.render import render
 
 router = APIRouter()
-
-
-def render(request: Request, db: Session, user: models.User, template: str, active: str, **ctx) -> HTMLResponse:
-    """Render a page inside the shell: adds the user, their prefs and the tab bar state."""
-    prefs = get_prefs(db, user)
-    return request.app.state.templates.TemplateResponse(request, template, {
-        "user": user, "prefs": prefs, "active": active,
-        "nav_center": "record" if prefs.retellings_enabled else "log",
-        **ctx,
-    })
+router.include_router(books.router)
 
 
 def greeting(now: datetime) -> str:

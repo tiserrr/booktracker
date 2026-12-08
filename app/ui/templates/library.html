@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "partials/cover.html" import cover %}
+{% block title %}Library{% endblock %}
+{% block content %}
+<header class="page-head spread">
+  <h1>Library</h1>
+  <a class="btn btn-primary" href="/books/new">Add book</a>
+</header>
+
+<form class="search" method="get" action="/library" role="search">
+  <input type="hidden" name="shelf" value="{{ shelf }}">
+  <label class="visually-hidden" for="q">Search your books</label>
+  <input id="q" type="search" name="q" value="{{ q }}" placeholder="Search title, author or series" autocomplete="off">
+</form>
+
+{% if not q %}
+<nav class="shelf-tabs" aria-label="Shelves">
+  {% for key, label in shelves %}
+  <a href="/library?shelf={{ key }}"{% if key == shelf %} aria-current="page"{% endif %}>{{ label }} <span class="count">{{ counts[key] }}</span></a>
+  {% endfor %}
+</nav>
+{% else %}
+<p class="muted">{{ items | length }} {{ "book" if items | length == 1 else "books" }} matching “{{ q }}” · <a href="/library?shelf={{ shelf }}">Clear search</a></p>
+{% endif %}
+
+{% if items %}
+<ul class="book-list">
+  {% for book, sm in items %}
+  <li>
+    <a class="book-row" href="/books/{{ book.id }}">
+      {{ cover(book) }}
+      <div class="book-row-body">
+        <span class="book-title">{{ book.title }}</span>
+        {% if book.authors %}<span class="muted book-author">{{ book.authors }}</span>{% endif %}
+        <span class="book-meta">
+          {% if book.series %}<span class="badge">{{ book.series.name }}{% if book.series_number is not none %} #{{ '%g' % book.series_number }}{% endif %}</span>{% endif %}
+          {% if sm.shelf == "finished" and sm.read.rating %}<span class="stars-inline" aria-label="Rated {{ sm.read.rating }} of 5">{{ sm.read.rating | fmt_rating }}</span>{% endif %}
+          {% if sm.shelf == "finished" and sm.read.finished_on %}<span class="muted">Finished {{ sm.read.finished_on | fmt_date(today) }}</span>{% endif %}
+          {% if sm.shelf in ("paused", "abandoned") %}<span class="muted">{{ sm.shelf | capitalize }}</span>{% endif %}
+        </span>
+        {% if sm.shelf == "reading" and sm.fraction is not none %}
+        <span class="progress" aria-label="{{ (sm.fraction * 100) | round | int }}% read"><span style="width: {{ (sm.fraction * 100) | round(1) }}%"></span></span>
+        <span class="muted small">{{ (sm.fraction * 100) | round | int }}%{% if sm.eta %} · finish around {{ sm.eta | fmt_date(today) }}{% endif %}</span>
+        {% endif %}
+      </div>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty">
+  {% if q %}<p>No books match “{{ q }}”.</p>
+  {% elif shelf == "reading" %}<p>Nothing on the go. Pick a book from <a href="/library?shelf=want">Want to read</a> or add a new one.</p>
+  {% elif shelf == "want" %}<p>Your want-to-read shelf is empty. <a href="/books/new">Add a book</a> you plan to read.</p>
+  {% elif shelf == "finished" %}<p>Finished books land here.</p>
+  {% else %}<p>No paused or abandoned books.</p>{% endif %}
+</div>
+{% endif %}
+{% endblock %}
