@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,7 +8,7 @@ from app.domain.library import BookIn
 
 
 def t(h, m=0, s=0):
-    return datetime(2026, 12, 8, h, m, s, tzinfo=timezone.utc)
+    return datetime(2026, 12, 8, h, m, s, tzinfo=UTC)
 
 
 @pytest.fixture

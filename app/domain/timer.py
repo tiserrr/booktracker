@@ -1,5 +1,5 @@
 """Reading timer stored on the server. started_at is the original start; accumulated_seconds is total paused time."""
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -20,13 +20,13 @@ class NoTimer(Exception):
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def aware(d: datetime | None) -> datetime | None:
     if d is None:
         return None
-    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    return d if d.tzinfo else d.replace(tzinfo=UTC)
 
 
 def get_timer(db: Session, user: models.User) -> models.Timer | None:

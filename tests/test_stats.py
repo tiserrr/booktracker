@@ -41,14 +41,14 @@ def test_estimated_pages_spread_across_months(db, user):
 
 
 def test_estimated_not_used_when_read_has_progress_sessions(db, user):
-    b, r = finished(db, user, "Imp", "fiction", date(Y, 1, 1), date(Y, 1, 31), pages=300, source="bookmory")
+    _, r = finished(db, user, "Imp", "fiction", date(Y, 1, 1), date(Y, 1, 31), pages=300, source="bookmory")
     make_session(db, user, r, date(Y, 1, 15), progress=120, source="app")
     m = stats.pages_per_month(data(db, user), Y)
     assert m[0].estimated == 0 and m[0].actual == 120
 
 
 def test_estimated_still_used_when_only_retelling_sessions(db, user):
-    b, r = finished(db, user, "Imp", "fiction", date(Y, 1, 1), date(Y, 1, 31), pages=310, source="bookmory")
+    _, r = finished(db, user, "Imp", "fiction", date(Y, 1, 1), date(Y, 1, 31), pages=310, source="bookmory")
     make_session(db, user, r, date(Y, 1, 31), text="переказ", source="gdoc", retelling_source="imported")
     assert round(stats.pages_per_month(data(db, user), Y)[0].estimated) == 310
 
@@ -145,7 +145,7 @@ def test_series_next_book(db, user):
 
 
 def test_retelling_stats(db, user):
-    b, r = finished(db, user, "A", "fiction", date(Y, 1, 1), date(Y, 1, 10))
+    _, r = finished(db, user, "A", "fiction", date(Y, 1, 1), date(Y, 1, 10))
     make_session(db, user, r, date(Y, 1, 2), progress=10, text="один два три")
     make_session(db, user, r, date(Y, 1, 3), progress=20)
     finished(db, user, "B", "fiction", date(Y, 1, 1), date(Y, 1, 10))

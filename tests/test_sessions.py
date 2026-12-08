@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from app import models
 from app.domain import preferences
@@ -48,12 +48,12 @@ def test_empty_session_rejected(auth_client):
 
 def test_default_session_date_uses_user_timezone():
     prefs = models.UserPreferences(timezone="Europe/Warsaw")
-    now = datetime(2026, 12, 7, 23, 30, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 7, 23, 30, tzinfo=UTC)
     assert preferences.user_today(prefs, now) == date(2026, 12, 8)
 
 
 def test_default_session_date_in_api_is_user_today(auth_client, monkeypatch):
-    monkeypatch.setattr(preferences, "_now", lambda: datetime(2026, 12, 7, 23, 30, tzinfo=timezone.utc))
+    monkeypatch.setattr(preferences, "_now", lambda: datetime(2026, 12, 7, 23, 30, tzinfo=UTC))
     rid = _setup(auth_client)
     s = auth_client.post("/api/v1/sessions", json={"read_id": rid, "progress_end": 10}).json()["session"]
     assert s["date"] == "2026-12-08"

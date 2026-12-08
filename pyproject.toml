@@ -38,3 +38,6 @@ filterwarnings = ["ignore::DeprecationWarning:starlette.testclient", "ignore:Usi
 
 [tool.ruff]
 line-length = 110
+
+[tool.ruff.lint]
+extend-ignore = ["B008"]  # FastAPI's Depends()/Query() defaults are idiomatic

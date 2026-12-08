@@ -8,8 +8,8 @@ from app import auth
 from app.api import books as books_api
 from app.api import covers as covers_api
 from app.api import sessions as sessions_api
-from app.api import timer as timer_api
 from app.api import stats as stats_api
+from app.api import timer as timer_api
 from app.config import Settings
 from app.db import make_engine, make_sessionmaker
 from app.domain.openlibrary import default_client
