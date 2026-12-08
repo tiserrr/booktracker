@@ -6,8 +6,10 @@ from fastapi.templating import Jinja2Templates
 
 from app import auth
 from app.api import books as books_api
+from app.api import covers as covers_api
 from app.config import Settings
 from app.db import make_engine, make_sessionmaker
+from app.domain.openlibrary import default_client
 from app.ui import routes as ui_routes
 
 HERE = Path(__file__).parent
@@ -21,6 +23,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sessionmaker = make_sessionmaker(app.state.engine)
     app.state.templates = Jinja2Templates(directory=HERE / "ui" / "templates")
     app.state.rate_limiter = auth.RateLimiter()
+    app.state.http_client_factory = default_client
 
     @app.exception_handler(auth.LoginRequired)
     def _login_required(request: Request, exc: auth.LoginRequired):
@@ -32,5 +35,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(auth.router)
     app.include_router(books_api.router, prefix="/api/v1")
+    app.include_router(covers_api.router)
     app.include_router(ui_routes.router)
     return app

@@ -1,17 +1,19 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, field_validator
 from sqlalchemy.orm import Session
 
 from app import models
 from app.auth import current_user
 from app.db import get_db
-from app.domain import library
+from app.domain import library, openlibrary
 from app.domain.library import Action, BookIn, Unit
 from app.domain.ownership import NotFound, get_owned
 
 router = APIRouter()
+COVER_HOSTS = {"covers.openlibrary.org"}
 
 
 def book_out(b: models.Book) -> dict:
@@ -60,8 +62,29 @@ def list_books(q: str = "", shelf: str | None = None, user: models.User = Depend
 
 
 @router.post("/books", status_code=201)
-def create_book(data: BookIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    return book_out(library.create_book(db, user, data))
+def create_book(data: BookIn, request: Request, user: models.User = Depends(current_user),
+                db: Session = Depends(get_db)):
+    book = library.create_book(db, user, data)
+    attach_cover(request, db, user, book, data.cover_url)
+    return book_out(book)
+
+
+def attach_cover(request: Request, db: Session, user: models.User, book: models.Book, url: str | None) -> None:
+    if not url or httpx.URL(url).scheme != "https" or httpx.URL(url).host not in COVER_HOSTS:
+        return
+    with request.app.state.http_client_factory() as client:
+        rel = openlibrary.download_cover(url, request.app.state.settings.data_dir, user.id, client)
+    if rel:
+        book.cover_path = rel
+        db.commit()
+
+
+@router.get("/lookup")
+def lookup(q: str, request: Request, user: models.User = Depends(current_user)):
+    if not q.strip():
+        return []
+    with request.app.state.http_client_factory() as client:
+        return [c.__dict__ for c in openlibrary.search_openlibrary(q, client)]
 
 
 @router.get("/books/{book_id}")
@@ -70,10 +93,12 @@ def get_book(book_id: int, user: models.User = Depends(current_user), db: Sessio
 
 
 @router.patch("/books/{book_id}")
-def update_book(book_id: int, data: BookIn, user: models.User = Depends(current_user),
+def update_book(book_id: int, data: BookIn, request: Request, user: models.User = Depends(current_user),
                 db: Session = Depends(get_db)):
     _owned_book(db, user, book_id)
-    return book_out(library.update_book(db, user, book_id, data))
+    book = library.update_book(db, user, book_id, data)
+    attach_cover(request, db, user, book, data.cover_url)
+    return book_out(book)
 
 
 @router.delete("/books/{book_id}", status_code=204)
