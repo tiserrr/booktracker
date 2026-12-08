@@ -27,9 +27,9 @@ def create(data: SessionIn, user: models.User = Depends(current_user), db: Sessi
 
 
 @router.patch("/sessions/{session_id}")
-def update(session_id: int, data: SessionIn, user: models.User = Depends(current_user),
+def update(session_id: int, data: sessions.SessionPatch, user: models.User = Depends(current_user),
            db: Session = Depends(get_db)):
-    s, warnings = _guard(lambda: sessions.update_session(db, user, session_id, data))
+    s, warnings = _guard(lambda: sessions.patch_session(db, user, session_id, data))
     return {"session": sessions.session_out(s), "warnings": warnings}
 
 

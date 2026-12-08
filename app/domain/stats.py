@@ -142,14 +142,15 @@ def total_pages(d: StatsData, year: int | None) -> float:
 
 
 def pages_per_day_avg(d: StatsData, year: int, today: date) -> float | None:
-    total = total_pages(d, year)
+    """Pages per day from the first reading day of the year to today (or the year's end), so a reader who
+    started last week isn't averaged over the whole year."""
+    days_read = [(day, p) for day, p, _, _ in _daily_pages(d) if day.year == year and day <= today]
+    total = sum(p for _, p in days_read)
     if not total:
         return None
-    if year == today.year:
-        days = today.timetuple().tm_yday
-    else:
-        days = 366 if calendar.isleap(year) else 365
-    return total / days
+    first = min(day for day, _ in days_read)
+    end = today if year == today.year else date(year, 12, 31)
+    return total / ((end - first).days + 1)
 
 
 # --- 3. goal ------------------------------------------------------------------

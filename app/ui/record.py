@@ -1,4 +1,5 @@
 """The Record / Log progress screen and the reading-timer controls."""
+import math
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -63,7 +64,12 @@ def record_page(request: Request, read: int | None = None, duration: int | None 
 
 def _float(v) -> float | None:
     v = (v or "").strip().replace(",", ".")
-    return float(v) if v else None
+    if not v:
+        return None
+    f = float(v)
+    if not math.isfinite(f):
+        raise ValueError("not a finite number")
+    return f
 
 
 @router.post("/record")
@@ -79,13 +85,22 @@ async def save(request: Request, user: models.User = Depends(current_user), db: 
         else:
             progress = _float(form.get("progress_end"))
         minutes = _float(form.get("duration_minutes"))
+        duration = round(minutes * 60) if minutes is not None and prefs.track_reading_time else None
+        # Saving straight from the form while this book's timer runs: use the timer's time and stop it.
+        running = timer_domain.get_timer(db, user) if prefs.track_reading_time and minutes is None else None
+        if running is not None and running.read_id == read_id:
+            duration = timer_domain.elapsed_seconds(running, timer_domain._now()) or None
+        else:
+            running = None
         data = SessionIn(
             read_id=read_id, progress_end=progress,
-            duration_seconds=round(minutes * 60) if minutes is not None and prefs.track_reading_time else None,
+            duration_seconds=duration,
             retelling_text=form.get("retelling_text") if prefs.retellings_enabled else None,
             retelling_source="typed",
         )
         s, warnings = sessions.create_session(db, user, data)
+        if running is not None:
+            timer_domain.discard_timer(db, user)
     except NotFound:
         raise HTTPException(404, "Not found")
     except sessions.EmptySession as e:

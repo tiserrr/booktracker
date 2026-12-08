@@ -1,7 +1,8 @@
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import RedirectResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -35,6 +36,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(auth.LoginRequired)
     def _login_required(request: Request, exc: auth.LoginRequired):
         return RedirectResponse(f"/login?next={exc.next_path}", status_code=303)
+
+    @app.exception_handler(RequestValidationError)
+    def _invalid(request: Request, exc: RequestValidationError):
+        # Don't echo the rejected input: it may be inf/NaN, which JSON can't carry.
+        detail = [{"loc": list(e.get("loc", ())), "msg": e.get("msg", ""), "type": e.get("type", "")}
+                  for e in exc.errors()]
+        return JSONResponse({"detail": detail}, status_code=422)
 
     @app.get("/healthz")
     def healthz():

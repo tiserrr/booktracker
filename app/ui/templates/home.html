@@ -14,7 +14,7 @@
 
 <dl class="key-numbers">
   <div><dt>pages</dt><dd>{{ pages | fmt_num }}</dd></div>
-  <div><dt>pages a day</dt><dd>{{ pace | fmt_num }}</dd></div>
+  <div><dt>pages a day</dt><dd>{{ pace | fmt_num(1 if pace and pace < 10 else 0) }}</dd></div>
   <div><dt>days per book</dt><dd>{{ days_per_book | fmt_num }}</dd></div>
 </dl>
 

@@ -89,6 +89,10 @@ def stats_page(request: Request, year: str | None = None, user: models.User = De
     ctx["series"] = stats.series_tracker(d)
     if d.prefs.retellings_enabled:
         ctx["retellings"] = stats.retelling_stats(d, sel)
+        if sel is not None and ctx["retellings"].words_total:
+            ctx["words_chart"] = charts.month_values(ctx["retellings"].words_per_month, "Words retold", "words")
     if d.prefs.track_reading_time:
         ctx["time"] = stats.time_stats(d, sel)
+        if sel is not None and ctx["time"].hours_total:
+            ctx["hours_chart"] = charts.month_values(ctx["time"].hours_per_month, "Hours read", "h", digits=1)
     return render(request, db, user, "stats.html", "stats", **ctx)

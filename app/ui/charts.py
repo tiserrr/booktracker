@@ -190,3 +190,24 @@ def ratings_bars(dist: dict[float, int]) -> str:
     if total:
         label += ", average " + f"{sum(k * v for k, v in dist.items()) / total:.1f} stars"
     return _svg(w, h, label, "".join(body), "ratings")
+
+
+def month_values(values: list[float], label: str, unit: str, digits: int = 0) -> str:
+    """One series per month (words retold, hours read): single hue, so no legend; the section title names it."""
+    peak = max(values, default=0)
+    scale = (H - TOP - BOTTOM) / (peak or 1)
+    base = H - BOTTOM
+    body = []
+    for i, v in enumerate(values):
+        x, w = _frame_x(i)
+        slot = W / 12
+        body.append(f'<g class="bar-group"><title>{MONTHS[i]}: {v:.{digits}f} {escape(unit)}</title>'
+                    f'{_bar(x, base - v * scale, w, v * scale, LAMP)}'
+                    f'<rect x="{i * slot:.2f}" y="{TOP}" width="{slot:.2f}" height="{base - TOP}" fill="transparent"/></g>')
+    body.append(f'<line x1="0" x2="{W}" y1="{base + .5}" y2="{base + .5}" stroke="{BASELINE}"/>')
+    body.append(_month_labels())
+    summary = f"{label}: {sum(values):.{digits}f} {unit} in total"
+    if peak:
+        best = max(range(12), key=lambda i: values[i])
+        summary += f", most in {MONTHS[best]}"
+    return _svg(W, H, summary, "".join(body), "month-values")

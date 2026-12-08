@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import time
 from collections import defaultdict, deque
 
@@ -74,15 +76,29 @@ def _signer(request: Request) -> TimestampSigner:
     return TimestampSigner(request.app.state.settings.secret_key, salt="bt-session")
 
 
+def _fingerprint(user: models.User) -> str:
+    """Changes whenever the password does, so a password change signs out every other device."""
+    return hashlib.sha256(user.password_hash.encode()).hexdigest()[:16]
+
+
+def set_session_cookie(request: Request, resp, user: models.User) -> None:
+    token = _signer(request).sign(f"{user.id}:{_fingerprint(user)}").decode()
+    resp.set_cookie(COOKIE, token, max_age=MAX_AGE, httponly=True,
+                    secure=request.app.state.settings.secure_cookies, samesite="lax")
+
+
 def _user_from_cookie(request: Request, db: Session) -> models.User | None:
     raw = request.cookies.get(COOKIE)
     if not raw:
         return None
     try:
-        uid = int(_signer(request).unsign(raw, max_age=MAX_AGE).decode())
+        uid_s, fp = _signer(request).unsign(raw, max_age=MAX_AGE).decode().split(":", 1)
+        user = db.get(models.User, int(uid_s))
     except (BadSignature, ValueError):
         return None
-    return db.get(models.User, uid)
+    if user is None or not hmac.compare_digest(fp, _fingerprint(user)):
+        return None
+    return user
 
 
 def current_user(request: Request, db: Session = Depends(get_db)) -> models.User:
@@ -125,8 +141,7 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
             request, "login.html", {"next": safe_next(next), "error": "Wrong username or password."})
     limiter.reset(key)
     resp = RedirectResponse(safe_next(next), status_code=303)
-    resp.set_cookie(COOKIE, _signer(request).sign(str(user.id)).decode(), max_age=MAX_AGE, httponly=True,
-                    secure=request.app.state.settings.secure_cookies, samesite="lax")
+    set_session_cookie(request, resp, user)
     return resp
 
 

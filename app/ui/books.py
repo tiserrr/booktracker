@@ -1,4 +1,5 @@
 """Library, book form, book page and session editing (server-rendered, htmx-enhanced)."""
+import math
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -218,8 +219,13 @@ async def change_status(read_id: int, action: str, request: Request, user: model
 # ---- session edit -------------------------------------------------------------------
 
 def _num_or_none(v, cast=float):
-    v = (v or "").strip()
-    return cast(v) if v else None
+    v = (v or "").strip().replace(",", ".")
+    if not v:
+        return None
+    n = cast(v)
+    if not math.isfinite(n):
+        raise ValueError("not a finite number")
+    return n
 
 
 @router.get("/sessions/{session_id}/edit", response_class=HTMLResponse)

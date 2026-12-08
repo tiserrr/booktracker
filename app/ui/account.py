@@ -5,7 +5,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app import models
-from app.auth import current_user, hash_password, verify_password
+from app.auth import current_user, hash_password, set_session_cookie, verify_password
 from app.db import get_db
 from app.domain.preferences import PrefsIn, get_prefs, update_prefs, user_today
 from app.ui.render import render
@@ -82,4 +82,6 @@ async def change_password(request: Request, user: models.User = Depends(current_
         return _page(request, db, user, pw_error=error, status_code=422)
     user.password_hash = hash_password(new)
     db.commit()
-    return RedirectResponse("/account/preferences?saved=1", status_code=303)
+    resp = RedirectResponse("/account/preferences?saved=1", status_code=303)
+    set_session_cookie(request, resp, user)  # this device stays signed in; every other cookie is now invalid
+    return resp

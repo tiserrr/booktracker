@@ -17,8 +17,8 @@ class EmptySession(ValueError):
 class SessionIn(BaseModel):
     read_id: int
     date: dt.date | None = None
-    progress_end: float | None = Field(default=None, ge=0)
-    duration_seconds: int | None = Field(default=None, ge=0)
+    progress_end: float | None = Field(default=None, ge=0, le=1_000_000, allow_inf_nan=False)
+    duration_seconds: int | None = Field(default=None, ge=0, le=7 * 24 * 3600)
     retelling_text: str | None = None
     retelling_source: Literal["voice", "typed"] | None = None
 
@@ -70,6 +70,31 @@ def update_session(db: Session, user: models.User, session_id: int,
                    data: SessionIn) -> tuple[models.ReadingSession, list[str]]:
     s = get_owned(db, models.ReadingSession, session_id, user)
     warnings = _apply(db, user, s, data)
+    db.commit()
+    return s, warnings
+
+
+class SessionPatch(BaseModel):
+    """Partial update: only the fields the client sends change."""
+    read_id: int | None = None
+    date: dt.date | None = None
+    progress_end: float | None = Field(default=None, ge=0, le=1_000_000, allow_inf_nan=False)
+    duration_seconds: int | None = Field(default=None, ge=0, le=7 * 24 * 3600)
+    retelling_text: str | None = None
+    retelling_source: Literal["voice", "typed"] | None = None
+
+
+def patch_session(db: Session, user: models.User, session_id: int,
+                  patch: SessionPatch) -> tuple[models.ReadingSession, list[str]]:
+    s = get_owned(db, models.ReadingSession, session_id, user)
+    old_text, old_source = s.retelling_text, s.retelling_source
+    merged = {"read_id": s.read_id, "date": s.date, "progress_end": s.progress_end,
+              "duration_seconds": s.duration_seconds, "retelling_text": s.retelling_text}
+    merged.update(patch.model_dump(exclude_unset=True))
+    data = SessionIn(**merged)
+    warnings = _apply(db, user, s, data)
+    if s.retelling_text == old_text and "retelling_source" not in patch.model_fields_set:
+        s.retelling_source = old_source  # unchanged text keeps where it came from (voice, typed, imported)
     db.commit()
     return s, warnings
 

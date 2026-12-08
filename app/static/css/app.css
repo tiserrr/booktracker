@@ -372,6 +372,7 @@ legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: 6px;
 .stat > p:last-child, .stat > .chart:last-child { margin-bottom: 0; }
 .big { font: 400 2.3rem/1 var(--font-serif); color: var(--text); margin: 0 0 10px; font-variant-numeric: tabular-nums; }
 .big.inline { font-size: 1.6rem; margin: 0; }
+.chart-title { font: 600 .78rem var(--font-sans); color: var(--muted); margin: 14px 0 4px; }
 .goal-row { display: flex; align-items: center; gap: 16px; }
 .goal-row .goal-ring { width: 120px; margin: 0; flex: none; }
 .goal-row p { margin: 0; }

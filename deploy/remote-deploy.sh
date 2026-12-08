@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs on the VPS as `deploy`, started by .github/workflows/deploy.yml:
-#   echo "$GITHUB_TOKEN" | ssh deploy@host bash /opt/books/remote-deploy.sh <sha>
+#   echo "$GITHUB_TOKEN" | ssh deploy@host bash /opt/books/deploy/remote-deploy.sh <sha>
 # The GHCR token arrives on stdin only. The workflow has already copied compose.yaml and deploy/* into /opt/books.
 # The edge (its compose file, base Caddyfile, other apps' site files) is never touched: only /opt/edge/sites/books.caddy.
 set -euo pipefail
@@ -13,17 +13,22 @@ repo=ghcr.io/tiserrr/booktracker
 sha="${1:?usage: remote-deploy.sh <commit-sha> (GHCR token on stdin)}"
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "refusing: not a full commit SHA" >&2; exit 1; }
 
-edge_exec() { docker compose -f "$edge_dir/docker-compose.yml" exec -T caddy "$@"; }
-[ -n "$(docker compose -f "$edge_dir/docker-compose.yml" ps -q caddy 2>/dev/null)" ] \
-  || { echo "the edge Caddy is not running in $edge_dir" >&2; exit 1; }
+edge_container=edge-caddy-1
+edge_exec() { docker exec "$edge_container" "$@"; }
+[ "$(docker inspect -f '{{.State.Running}}' "$edge_container" 2>/dev/null)" = true ] \
+  || { echo "the edge Caddy ($edge_container) is not running" >&2; exit 1; }
 
 cd "$app_dir"
 [ -f .env ] || { echo "missing $app_dir/.env (BT_SECRET_KEY)" >&2; exit 1; }
 grep -q '^BT_SECRET_KEY=.\{32,\}' .env || { echo "$app_dir/.env: BT_SECRET_KEY missing or too short" >&2; exit 1; }
 
-# 1. image
+# 1. image. The GHCR login goes into a throwaway Docker config, so the deploy user's shared login (other apps'
+# deploys use it too) is never read, overwritten or logged out. The CLI plugins (compose) are linked in.
+DOCKER_CONFIG="$(mktemp -d)"
+export DOCKER_CONFIG
+trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+[ -d "$HOME/.docker/cli-plugins" ] && ln -s "$HOME/.docker/cli-plugins" "$DOCKER_CONFIG/cli-plugins"
 docker login ghcr.io -u github --password-stdin >/dev/null
-trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
 previous_sha="$(sed -n 's/^IMAGE_TAG=//p' image.env 2>/dev/null | head -n1 || true)"
 printf 'IMAGE_TAG=%s\n' "$sha" > image.env
 compose=(docker compose --env-file image.env -f compose.yaml)

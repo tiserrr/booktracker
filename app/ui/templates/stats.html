@@ -49,7 +49,7 @@
   <p class="big">{{ pages_total | fmt_num }}</p>
   {% if year %}
     {% if has_pages %}
-      {% if pages_per_day %}<p class="muted small">{{ pages_per_day | fmt_num }} pages a day on average</p>{% endif %}
+      {% if pages_per_day %}<p class="muted small">{{ pages_per_day | fmt_num(1 if pages_per_day < 10 else 0) }} pages a day on average</p>{% endif %}
       {{ pages_bars | safe }}
     {% else %}<p class="muted">Log progress on a book to see pages here.</p>{% endif %}
   {% endif %}
@@ -127,6 +127,7 @@
   <h2>Retellings</h2>
   {% if retellings.words_total or retellings.with_retelling %}
   <p><span class="big inline">{{ retellings.words_total | fmt_num }}</span> words</p>
+  {% if words_chart is defined %}<h3 class="chart-title">Words retold per month</h3>{{ words_chart | safe }}{% endif %}
   <p class="muted small">{{ retellings.with_retelling }} finished {{ "book" if retellings.with_retelling == 1 else "books" }} retold, {{ retellings.without_retelling }} without</p>
   {% if retellings.books_without %}
   <details><summary class="small">Books without a retelling</summary>
@@ -144,6 +145,7 @@
   <dl class="pair"><div><dt>hours</dt><dd>{{ time.hours_total | fmt_num(1) }}</dd></div>
     {% if time.avg_session_minutes %}<div><dt>minutes a session</dt><dd>{{ time.avg_session_minutes | fmt_num }}</dd></div>{% endif %}
     {% if time.pages_per_hour %}<div><dt>pages an hour</dt><dd>{{ time.pages_per_hour | fmt_num }}</dd></div>{% endif %}</dl>
+  {% if hours_chart is defined %}<h3 class="chart-title">Hours per month</h3>{{ hours_chart | safe }}{% endif %}
   {% if not time.pages_per_hour %}<p class="muted small">Reading speed shows once three timed sessions look plausible.</p>{% endif %}
   {% else %}<p class="muted">Time a reading session to see it here.</p>{% endif %}
 </section>
