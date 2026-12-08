@@ -5,6 +5,7 @@
 {% set sm = summary %}
 {% set read = sm.read %}
 <a class="back" href="/library">Library</a>
+{% for n in notices %}<p class="notice" role="status">Saved. {{ n }}.</p>{% else %}{% if saved %}<p class="notice saved" role="status">Saved.</p>{% endif %}{% endfor %}
 
 <header class="book-head">
   {{ cover(book, "lg") }}

@@ -29,3 +29,43 @@ document.addEventListener("click", (e) => {
   form.elements.title.focus();
   form.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 });
+
+// Forms marked data-once disable their buttons after submitting, so a double tap saves once.
+document.addEventListener("submit", (e) => {
+  const form = e.target;
+  if (e.defaultPrevented || !form.hasAttribute || !form.hasAttribute("data-once")) return;
+  setTimeout(() => form.querySelectorAll("button[type=submit], button:not([type])").forEach((b) => (b.disabled = true)));
+  document.querySelectorAll(`button[form="${form.id}"]`).forEach((b) => setTimeout(() => (b.disabled = true)));
+});
+
+// Record screen: the progress field follows the chosen book's unit (pages, %, or h/m).
+document.addEventListener("change", (e) => {
+  if (e.target.name !== "read_id" || !e.target.dataset.unit) return;
+  const unit = e.target.dataset.unit;
+  document.querySelectorAll("[data-for-unit]").forEach((group) => {
+    const on = group.dataset.forUnit === unit;
+    group.hidden = !on;
+    group.querySelectorAll("input").forEach((i) => (i.disabled = !on));
+  });
+  // Keep the Talk/Write links pointing at the chosen book.
+  document.querySelectorAll(".mode-switch a").forEach((a) => {
+    const url = new URL(a.href);
+    url.searchParams.set("read", e.target.value);
+    a.href = url.pathname + url.search;
+  });
+});
+
+// Running timer: tick the clock locally; the server stays the source of truth.
+(function tick() {
+  const clocks = document.querySelectorAll(".timer-clock[data-running]");
+  if (!clocks.length) return;
+  const t0 = Date.now();
+  const fmt = (s) => {
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    const pad = (n) => String(n).padStart(2, "0");
+    return h ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
+  };
+  setInterval(() => {
+    clocks.forEach((c) => (c.textContent = fmt(Number(c.dataset.elapsed) + Math.floor((Date.now() - t0) / 1000))));
+  }, 1000);
+})();

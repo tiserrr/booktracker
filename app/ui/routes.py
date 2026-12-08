@@ -8,11 +8,12 @@ from app import models
 from app.auth import current_user
 from app.db import get_db
 from app.domain.preferences import get_prefs, user_now
-from app.ui import books
+from app.ui import books, record
 from app.ui.render import render
 
 router = APIRouter()
 router.include_router(books.router)
+router.include_router(record.router)
 
 
 def greeting(now: datetime) -> str:

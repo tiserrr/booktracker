@@ -38,6 +38,14 @@ def fmt_duration(seconds: int | None) -> str:
     return f"{m} min" if m < 60 else f"{m // 60}h {m % 60:02d}m"
 
 
+def fmt_clock(seconds: int | None) -> str:
+    """Timer display: 42:05 or 1:02:05."""
+    s = int(seconds or 0)
+    h, rem = divmod(s, 3600)
+    m, sec = divmod(rem, 60)
+    return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
+
+
 def fmt_date(d: date | None, today: date | None = None) -> str:
     if d is None:
         return ""
@@ -70,6 +78,6 @@ def cover_url(path: str | None) -> str | None:
 
 
 FILTERS = {
-    "progress_label": progress_label, "fmt_duration": fmt_duration, "fmt_date": fmt_date,
+    "progress_label": progress_label, "fmt_clock": fmt_clock, "fmt_duration": fmt_duration, "fmt_date": fmt_date,
     "fmt_value": fmt_value, "fmt_pace": fmt_pace, "fmt_rating": fmt_rating, "cover_url": cover_url,
 }

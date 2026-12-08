@@ -1,7 +1,7 @@
 """Library, book form, book page and session editing (server-rendered, htmx-enhanced)."""
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -173,15 +173,16 @@ def _session_rows(read: models.Read) -> list[dict]:
 
 
 @router.get("/books/{book_id}", response_class=HTMLResponse)
-def book_page(book_id: int, request: Request, user: models.User = Depends(current_user),
-              db: Session = Depends(get_db)):
+def book_page(book_id: int, request: Request, saved: int = 0, notice: list[str] = Query([]),
+              user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     book = _owned(db, models.Book, book_id, user)
     today = user_today(get_prefs(db, user))
     reads = sorted(book.reads, key=lambda r: (r.started_on or date.min, r.created_at, r.id), reverse=True)
     notes = db.scalars(select(models.Note).where(models.Note.book_id == book.id, models.Note.user_id == user.id)
                        .order_by(models.Note.date.desc(), models.Note.id.desc())).all()
     return render(request, db, user, "book.html", "library", book=book, summary=read_summary(book, today),
-                  reads=[(r, _session_rows(r)) for r in reads], notes=notes)
+                  reads=[(r, _session_rows(r)) for r in reads], notes=notes, saved=bool(saved),
+                  notices=[n[:200] for n in notice[:3]])
 
 
 @router.post("/books/{book_id}/start")

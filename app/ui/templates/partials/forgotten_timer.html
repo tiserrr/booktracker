@@ -1,0 +1,10 @@
+<dialog class="forgotten" open aria-labelledby="forgotten-title">
+  <p id="forgotten-title" class="serif">Timer running since {{ timer.since }}.</p>
+  <p class="muted small">{% if timer.book %}{{ timer.book.title }} · {% endif %}Did you forget to stop it?</p>
+  <div class="forgotten-actions">
+    <form method="post" action="/record/timer/save"><button class="btn btn-primary btn-block">Save as {{ timer.elapsed | fmt_duration }}</button></form>
+    <form method="post" action="/record/timer/stop"><button class="btn btn-block">Edit time</button></form>
+    <form method="post" action="/record/timer/discard"><button class="btn btn-danger btn-block">Discard</button></form>
+  </div>
+</dialog>
+<div class="scrim" aria-hidden="true"></div>

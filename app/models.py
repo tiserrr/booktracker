@@ -145,3 +145,5 @@ class Timer(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     accumulated_seconds: Mapped[int] = mapped_column(Integer, default=0)
+
+    read: Mapped["Read"] = relationship()

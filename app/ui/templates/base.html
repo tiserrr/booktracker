@@ -24,6 +24,7 @@
 {% block content %}{% endblock %}
 </main>
 {% if user %}{% include "_tabbar.html" %}{% endif %}
+{% if timer and timer.forgotten %}{% include "partials/forgotten_timer.html" %}{% endif %}
 {% endblock %}
 </body>
 </html>
