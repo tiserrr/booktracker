@@ -76,13 +76,14 @@ a { color: var(--lamp); text-underline-offset: 3px; }
 .serif { font-family: var(--font-serif); }
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* The lamp: warm light pooling up from the bottom edge of the screen. */
+/* The lamp: warm light pooling up from the bottom edge of the screen.
+   Still, not animated: on iPhone an always-animating layer makes the text above it blurry.
+   It runs 120px past the bottom because iOS home-screen apps can be told the screen ends a
+   home-bar early, which would leave a plain strip under it. */
 .lamp-glow {
-  position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: radial-gradient(120% 70% at 50% 100%, #5a4320 0%, #2a2a3a 45%, var(--bg) 75%);
-  animation: breathe 9s ease-in-out infinite alternate;
+  position: fixed; top: 0; left: 0; right: 0; bottom: -120px; z-index: -1; pointer-events: none;
+  background: radial-gradient(120% 70% at 50% calc(100% - 120px), #5a4320 0%, #2a2a3a 45%, var(--bg) 75%);
 }
-@keyframes breathe { from { opacity: .85; } to { opacity: 1; } }
 
 /* ---- Layout ---- */
 .page {
@@ -134,6 +135,11 @@ textarea { min-height: 8em; resize: vertical; font-family: var(--font-serif); fo
   background: rgba(23, 29, 48, .92);
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid var(--line);
+}
+/* Same reason as .lamp-glow: keep the bar's background going below it, to the real bottom edge. */
+.tabbar::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 120px;
+  background: rgba(23, 29, 48, .92);
 }
 .tabbar ul {
   list-style: none; margin: 0 auto; padding: 0; max-width: 720px; height: var(--tabbar-h);
@@ -424,11 +430,12 @@ ol.mini-list.top { counter-reset: top; margin-top: 10px; }
   .page { padding-top: 48px; }
   .tabbar { left: 50%; right: auto; bottom: 18px; transform: translateX(-50%); width: 520px;
     border: 1px solid var(--line); border-radius: 999px; padding-bottom: 0; }
+  .tabbar::after { display: none; }
   .tabbar ul { height: 60px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lamp-glow, .timer-dot { animation: none; }
+  .timer-dot { animation: none; }
   * { transition: none !important; scroll-behavior: auto !important; }
 }
 
