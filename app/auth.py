@@ -13,8 +13,9 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.db import get_db
+from app.security import SESSION_COOKIE, client_ip
 
-COOKIE = "bt_session"
+COOKIE = SESSION_COOKIE
 MAX_AGE = 90 * 24 * 3600
 FAIL_LIMIT = 5
 FAIL_WINDOW = 15 * 60
@@ -129,14 +130,17 @@ def login_form(request: Request, next: str = "/"):
 def login(request: Request, username: str = Form(...), password: str = Form(...), next: str = Form("/"),
           db: Session = Depends(get_db)):
     key = username.strip().lower()
+    ip = client_ip(request)
     limiter: RateLimiter = request.app.state.rate_limiter
-    if limiter.blocked(key):
+    ip_limiter: RateLimiter = request.app.state.ip_login_limiter
+    if ip_limiter.blocked(ip) or limiter.blocked(key):
         return request.app.state.templates.TemplateResponse(
             request, "login.html", {"next": safe_next(next), "error": "Too many attempts. Try again in 15 minutes."},
             status_code=429)
     user = db.scalar(select(models.User).where(models.User.username == key))
     if user is None or not verify_password(password, user.password_hash):
         limiter.fail(key)
+        ip_limiter.fail(ip)
         return request.app.state.templates.TemplateResponse(
             request, "login.html", {"next": safe_next(next), "error": "Wrong username or password."})
     limiter.reset(key)

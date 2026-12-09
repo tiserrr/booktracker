@@ -5,7 +5,7 @@ from pathlib import Path
 from app import models
 from app.domain import preferences, stats
 from app.domain import timer as timer_domain
-from tests.conftest import PASSWORD
+from tests.conftest import ORIGIN, PASSWORD
 from tests.factories import make_book, make_read, make_session
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -74,7 +74,7 @@ def test_password_change_revokes_old_cookies(app, auth_client, db, user):
     from fastapi.testclient import TestClient
 
     from tests.conftest import login
-    with TestClient(app) as other_device:
+    with TestClient(app, headers=ORIGIN) as other_device:
         login(other_device)
         assert other_device.get("/api/v1/books").status_code == 200
         r = auth_client.post("/account/password", data={"current": PASSWORD, "new": "new-pass-123",

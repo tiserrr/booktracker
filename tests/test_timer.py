@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.domain import library, timer
 from app.domain.library import BookIn
+from tests.conftest import ORIGIN
 
 
 def t(h, m=0, s=0):
@@ -53,7 +54,7 @@ def test_timer_survives_new_client(app, auth_client, read):
     auth_client.patch("/api/v1/preferences", json={"track_reading_time": True})
     auth_client.post("/api/v1/timer/start", json={"read_id": read.id})
     first = auth_client.get("/api/v1/timer").json()
-    with TestClient(app) as fresh:
+    with TestClient(app, headers=ORIGIN) as fresh:
         fresh.cookies.update(auth_client.cookies)
         second = fresh.get("/api/v1/timer").json()
     assert first["active"] and second["started_at"] == first["started_at"]

@@ -8,6 +8,7 @@ from app.config import Settings
 from app.main import create_app
 
 PASSWORD = "pw-123456"
+ORIGIN = {"Origin": "http://testserver"}
 
 
 def migrate(url: str) -> None:
@@ -42,7 +43,7 @@ def db(app):
 
 @pytest.fixture
 def client(app):
-    with TestClient(app) as c:
+    with TestClient(app, headers=ORIGIN) as c:
         yield c
 
 
@@ -69,5 +70,5 @@ def auth_client(client, user):
 
 @pytest.fixture
 def other_client(app, other_user):
-    with TestClient(app) as c:
+    with TestClient(app, headers=ORIGIN) as c:
         yield login(c, "olena")

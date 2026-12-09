@@ -15,6 +15,7 @@ from app.api import timer as timer_api
 from app.config import Settings
 from app.db import make_engine, make_sessionmaker
 from app.domain.openlibrary import default_client
+from app.security import SecurityMiddleware
 from app.ui import routes as ui_routes
 from app.ui.format import FILTERS
 
@@ -31,6 +32,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.templates.env.filters.update(FILTERS)
     app.state.templates.env.globals["progress_label"] = FILTERS["progress_label"]
     app.state.rate_limiter = auth.RateLimiter()
+    app.state.ip_login_limiter = auth.RateLimiter(20, 15 * 60)
+    app.add_middleware(SecurityMiddleware)
     app.state.http_client_factory = default_client
 
     @app.exception_handler(auth.LoginRequired)
