@@ -56,7 +56,10 @@ document.addEventListener("change", (e) => {
 });
 
 // Running timer: tick the clock locally; the server stays the source of truth.
-(function tick() {
+// Called again after the tab bar swaps in a new page.
+let clockTimer = null;
+function startClocks() {
+  clearInterval(clockTimer);
   const clocks = document.querySelectorAll(".timer-clock[data-running]");
   if (!clocks.length) return;
   const t0 = Date.now();
@@ -65,9 +68,73 @@ document.addEventListener("change", (e) => {
     const pad = (n) => String(n).padStart(2, "0");
     return h ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
   };
-  setInterval(() => {
+  clockTimer = setInterval(() => {
     clocks.forEach((c) => (c.textContent = fmt(Number(c.dataset.elapsed) + Math.floor((Date.now() - t0) / 1000))));
   }, 1000);
+}
+startClocks();
+
+// Tab bar: light the tapped tab at once, start loading when the finger touches down,
+// and swap in only the new page's body (styles, fonts and scripts stay loaded).
+// Anything unexpected (logged out, an error, a page without the tab bar) falls back to a normal load.
+(() => {
+  const pending = new Map(); // url -> Promise<{ok, html}>, kept briefly so a tap reuses its touch-down fetch
+  const load = (url) => {
+    if (!pending.has(url)) {
+      const p = fetch(url, { credentials: "same-origin" }).then(async (r) => ({
+        ok: r.ok && !r.redirected && (r.headers.get("content-type") || "").includes("text/html"),
+        html: await r.text(),
+      }));
+      pending.set(url, p);
+      setTimeout(() => pending.get(url) === p && pending.delete(url), 10000);
+    }
+    return pending.get(url);
+  };
+  const tabLink = (e) => {
+    const a = e.target.closest && e.target.closest(".tabbar a");
+    return a && new URL(a.href).origin === location.origin ? a : null;
+  };
+  const swap = (html) => {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    if (!doc.querySelector(".tabbar")) return false;
+    document.title = doc.title;
+    document.body.className = doc.body.className;
+    document.body.replaceChildren(...doc.body.childNodes);
+    if (window.htmx) window.htmx.process(document.body);
+    startClocks();
+    window.scrollTo(0, 0);
+    return true;
+  };
+  let navId = 0;
+  const go = async (url, push) => {
+    const id = ++navId;
+    try {
+      const res = await load(url);
+      pending.delete(url);
+      if (id !== navId) return; // a later tap won
+      if (!res.ok || !swap(res.html)) throw new Error("fallback");
+      if (push) history.pushState({ tab: true }, "", url);
+    } catch (err) {
+      if (id === navId) location.href = url;
+    }
+  };
+
+  document.addEventListener("pointerdown", (e) => {
+    const a = e.isPrimary && tabLink(e);
+    if (a) load(a.href);
+  }, { passive: true });
+
+  document.addEventListener("click", (e) => {
+    const a = tabLink(e);
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (a.href === location.href) { pending.delete(a.href); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    document.querySelectorAll(".tabbar a[aria-current]").forEach((x) => x.removeAttribute("aria-current"));
+    a.setAttribute("aria-current", "page");
+    go(a.href, true);
+  });
+
+  window.addEventListener("popstate", () => go(location.href, false));
 })();
 
 // Copy buttons (admin page: one-time links).
