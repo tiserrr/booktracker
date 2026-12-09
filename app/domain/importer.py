@@ -10,7 +10,7 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -44,7 +44,7 @@ class LoadReport:
     warnings: list[str] = field(default_factory=list)
 
 
-def _norm(s: str) -> str:
+def _norm(s: str) -> str:  # keep in step with scripts/importer/text.norm (app/ can't import scripts/)
     s = unicodedata.normalize("NFKC", s).lower()
     s = re.sub(r"['’ʼ`]", "", s)
     return re.sub(r"\s+", " ", re.sub(r"[^\w\s]|_", " ", s)).strip()
@@ -75,22 +75,28 @@ def _imported_books(db: Session, user: models.User) -> list[models.Book]:
         models.Book.user_id == user.id, models.Book.source.in_(IMPORTED))))
 
 
+def _utc(t: datetime) -> datetime:
+    return t if t.tzinfo else t.replace(tzinfo=UTC)  # SQLite hands timestamps back without a zone
+
+
+def _edited(row) -> bool:
+    return bool(row.updated_at and row.created_at and _utc(row.updated_at) > _utc(row.created_at) + EDIT_GRACE)
+
+
 def locked_book_ids(db: Session, user: models.User) -> set[int]:
-    """Imported books Vitalii has since worked on in the app: a re-import must leave them alone."""
+    """Imported books Vitalii has since worked on in the app: a re-import must leave them alone.
+
+    Worked on = the book edited; a read added, finished, paused or re-rated; a session logged or a
+    retelling edited; a note added; or a timer running on one of its reads.
+    """
+    timed = set(db.scalars(select(models.Timer.read_id).where(models.Timer.user_id == user.id)))
     locked = set()
     for b in _imported_books(db, user):
-        if b.updated_at and b.created_at and b.updated_at > b.created_at + EDIT_GRACE:
+        if _edited(b) or any(n.source == "app" for n in b.notes) or any(
+                r.source == "app" or _edited(r) or r.id in timed
+                or any(s.source == "app" or _edited(s) for s in r.sessions)
+                for r in b.reads):
             locked.add(b.id)
-            continue
-        if any(n.source == "app" for n in b.notes):
-            locked.add(b.id)
-            continue
-        for r in b.reads:
-            if r.source == "app" or any(
-                    s.source == "app" or (s.updated_at and s.created_at and s.updated_at > s.created_at + EDIT_GRACE)
-                    for s in r.sessions):
-                locked.add(b.id)
-                break
     return locked
 
 
@@ -150,9 +156,10 @@ def load_bundle(db: Session, user: models.User, bundle_dir: Path | dict, data_di
     series_cache: dict[str, models.Series] = {}
     books_by_key: dict[str, models.Book] = {}
     reads_by_key: dict[str, models.Read] = {}
+    for key in sorted(locked_keys):
+        report.warnings.append(f"{key}: kept as it is (changed in the app since the last import)")
     for b in data["books"]:
         if b["key"] in locked_keys:
-            report.warnings.append(f"{b['key']}: kept as it is (changed in the app since the last import)")
             continue
         series = _series(db, user, b["series"]["name"], series_cache) if b.get("series") else None
         book = models.Book(
@@ -179,7 +186,8 @@ def load_bundle(db: Session, user: models.User, bundle_dir: Path | dict, data_di
     for n in data["notes"]:
         book = books_by_key.get(n["book_key"])
         if book is None:
-            continue  # its book is locked and keeps its existing notes
+            report.warnings.append(f"{n['key']}: not loaded, its book {n['book_key']} is kept as it is")
+            continue
         db.add(models.Note(user_id=user.id, book_id=book.id, date=_d(n["date"]), page=n["page"], text=n["text"],
                            source="bookmory", import_key=n["key"]))
         report.notes += 1
@@ -187,6 +195,7 @@ def load_bundle(db: Session, user: models.User, bundle_dir: Path | dict, data_di
     for t in data["retellings"]:
         read = reads_by_key.get(t["read_key"])
         if read is None:
+            report.warnings.append(f"{t['key']}: not loaded, its book {t['book_key']} is kept as it is")
             continue
         db.add(models.ReadingSession(
             user_id=user.id, read_id=read.id, date=_d(t["date"]), progress_end=None,

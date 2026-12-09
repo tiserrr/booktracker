@@ -99,13 +99,16 @@ def _import_bundle(args) -> int:
             print(f"No user {args.username}.", file=sys.stderr)
             return 1
         try:
-            source = json.load(sys.stdin) if args.path == "-" else Path(args.path)
+            source = json.load(sys.stdin.buffer) if args.path == "-" else Path(args.path)
             rep = load_bundle(db, user, source, settings.data_dir, client, replace=args.replace,
                               force=args.force, covers=not args.no_covers)
         except ImportBlocked as e:
             print(f"Nothing imported: {e.reason}.", file=sys.stderr)
             for key in e.clashes:
                 print(f"- {key}", file=sys.stderr)
+            return 1
+        except Exception as e:  # noqa: BLE001 — a traceback would print titles and retelling text
+            print(f"Import failed ({type(e).__name__}); nothing from this run was saved.", file=sys.stderr)
             return 1
     # Counts and bundle keys only: titles and text stay out of terminals and logs.
     print(f"Imported {rep.books} books, {rep.reads} reads, {rep.notes} notes, {rep.retellings} retellings, "

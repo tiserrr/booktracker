@@ -201,6 +201,74 @@ def test_cli_reads_bundle_from_stdin(db, user, tmp_path, settings, monkeypatch, 
     import io
     monkeypatch.setenv("BT_DATABASE_URL", settings.database_url)
     monkeypatch.setenv("BT_SECRET_KEY", "test-secret")
-    monkeypatch.setattr("sys.stdin", io.StringIO((bundle(tmp_path) / "bundle.json").read_text()))
+    raw = (bundle(tmp_path) / "bundle.json").read_bytes()
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(raw), encoding="ascii"))  # locale-proof
     assert cli.main(["import-bundle", "vitalii", "-", "--no-covers"]) == 0
     assert "2 books" in capsys.readouterr().out
+
+
+def _bm3(db):
+    return db.scalar(select(models.Book).where(models.Book.import_key == "bm:3"))
+
+
+def test_status_change_in_app_locks_book(db, user, tmp_path, settings):
+    # Final review, Critical 1: finishing an imported book in the app must survive --replace
+    from datetime import timedelta as td
+
+    from app.domain.library import change_read_status
+    load(db, user, tmp_path, settings, covers=False)
+    read = _bm3(db).reads[0]
+    read.created_at = read.created_at - td(minutes=5)  # the import happened a while ago
+    db.commit()
+    change_read_status(db, user, read.id, "finish", date(2026, 12, 9), rating=4.0)
+    assert _bm3(db).id in locked_book_ids(db, user)
+    load(db, user, tmp_path, settings, covers=False, replace=True)
+    db.expire_all()
+    r = _bm3(db).reads[0]
+    assert (r.status, r.finished_on, r.rating) == ("finished", date(2026, 12, 9), 4.0)
+
+
+def test_running_timer_locks_book(db, user, tmp_path, settings):
+    from datetime import UTC, datetime
+
+    from app.domain.timer import start_timer
+    load(db, user, tmp_path, settings, covers=False)
+    start_timer(db, user, _bm3(db).reads[0].id, datetime.now(UTC))
+    db.commit()
+    assert locked_book_ids(db, user) == {_bm3(db).id}
+
+
+def test_items_for_locked_book_are_named(db, user, tmp_path, settings):
+    # Final review, Important 1: a retelling or note that can't be loaded is never dropped silently
+    load(db, user, tmp_path, settings, covers=False)
+    dune = db.scalar(select(models.Book).where(models.Book.import_key == "bm:2"))
+    db.add(models.ReadingSession(user_id=user.id, read_id=dune.reads[0].id, date=date(2026, 12, 1), source="app"))
+    db.commit()
+    rep = load(db, user, tmp_path, settings, covers=False, replace=True)
+    assert any(w.startswith("gd:0:") for w in rep.warnings)
+    assert any(w.startswith("bmn:2:") for w in rep.warnings)
+
+
+def test_locked_book_missing_from_bundle_is_named(db, user, tmp_path, settings):
+    # Final review, Important 2
+    load(db, user, tmp_path, settings, covers=False)
+    dune = db.scalar(select(models.Book).where(models.Book.import_key == "bm:2"))
+    db.add(models.ReadingSession(user_id=user.id, read_id=dune.reads[0].id, date=date(2026, 12, 1), source="app"))
+    db.commit()
+    data = json.loads((bundle(tmp_path) / "bundle.json").read_text())
+    data["books"] = [b for b in data["books"] if b["key"] != "bm:2"]
+    data["notes"], data["retellings"] = [], []
+    rep = load(db, user, tmp_path, settings, covers=False, replace=True, bundle_dir=data)
+    assert any(w.startswith("bm:2:") for w in rep.warnings)
+
+
+def test_cli_unexpected_error_prints_no_private_text(db, user, tmp_path, settings, monkeypatch, capsys):
+    monkeypatch.setenv("BT_DATABASE_URL", settings.database_url)
+    monkeypatch.setenv("BT_SECRET_KEY", "test-secret")
+
+    def boom(*a, **k):
+        raise ValueError("INSERT … parameters: ('Тінь вітру', 'Розповідь про пустелю')")
+    monkeypatch.setattr("app.domain.importer.load_bundle", boom)
+    assert cli.main(["import-bundle", "vitalii", str(bundle(tmp_path)), "--no-covers"]) == 1
+    out = capsys.readouterr()
+    assert "ValueError" in out.err and "Тінь" not in out.out + out.err and "пустелю" not in out.out + out.err

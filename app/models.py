@@ -100,6 +100,7 @@ class Read(Base):
     source: Mapped[str] = mapped_column(String(12), default="app")
     import_key: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     book: Mapped[Book] = relationship(back_populates="reads")
     sessions: Mapped[list["ReadingSession"]] = relationship(
