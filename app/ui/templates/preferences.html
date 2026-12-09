@@ -54,6 +54,10 @@
   <button class="btn btn-block" type="submit">Change password</button>
 </form>
 
+{% if user.is_admin %}
+<a class="btn btn-block admin-link" href="/admin">Admin: invites and users</a>
+{% endif %}
+
 <form method="post" action="/logout" class="danger-zone">
   <button class="btn btn-quiet btn-block" type="submit">Log out</button>
 </form>

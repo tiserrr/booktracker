@@ -445,3 +445,23 @@ ol.mini-list.top { counter-reset: top; margin-top: 10px; }
 .link-page form .alert { margin-bottom: 14px; }
 .trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 .hint { display: block; color: var(--muted); font-size: .78rem; margin-top: 5px; }
+
+/* ---- Admin ---- */
+.admin-link { margin-top: 22px; text-align: center; }
+.admin-section { margin-top: 30px; }
+.admin-section h2 { margin-bottom: 12px; }
+.new-link { margin-bottom: 8px; }
+.new-link h2 { font-size: 1.15rem; }
+.new-link .sub { color: var(--muted); font-size: .88rem; margin: 6px 0 12px; }
+.link-out { width: 100%; margin-bottom: 10px; font-size: .82rem; }
+.invite-form { align-items: flex-end; margin-bottom: 14px; flex-wrap: wrap; }
+.grow { flex: 1 1 auto; min-width: 0; }
+.admin-list { list-style: none; margin: 0; padding: 0; }
+.admin-list li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.admin-list .title { display: block; overflow-wrap: anywhere; }
+.admin-list .meta { color: var(--muted); font-size: .8rem; }
+.admin-list .title .meta { margin-left: 4px; }
+.admin-list .grow > .meta { display: block; margin-top: 2px; }
+.btn-small { padding: 6px 12px; font-size: .8rem; }
+.state { font-size: .72rem; padding: 2px 8px; border-radius: 999px; color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
+.state-active { color: var(--lamp-pale); border-color: rgba(240, 180, 76, .45); }

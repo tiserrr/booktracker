@@ -69,3 +69,16 @@ document.addEventListener("change", (e) => {
     clocks.forEach((c) => (c.textContent = fmt(Number(c.dataset.elapsed) + Math.floor((Date.now() - t0) / 1000))));
   }, 1000);
 })();
+
+// Copy buttons (admin page: one-time links).
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-copy]");
+  if (!btn) return;
+  const done = () => { const t = btn.textContent; btn.textContent = "Copied"; setTimeout(() => { btn.textContent = t; }, 1600); };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(btn.dataset.copy).then(done, () => {});
+  } else {
+    const field = btn.parentElement.querySelector(".link-out");
+    if (field) { field.select(); document.execCommand("copy"); done(); }
+  }
+});

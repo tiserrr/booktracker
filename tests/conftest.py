@@ -72,3 +72,20 @@ def auth_client(client, user):
 def other_client(app, other_user):
     with TestClient(app, headers=ORIGIN) as c:
         yield login(c, "olena")
+
+
+ADMIN_PASSWORD = "boss-password-1"
+
+
+@pytest.fixture
+def admin_user(db):
+    from app.domain.accounts import register_user
+    u = register_user(db, "boss", "Boss", ADMIN_PASSWORD, "Europe/Warsaw", is_admin=True)
+    db.commit()
+    return u
+
+
+@pytest.fixture
+def admin_client(app, admin_user):
+    with TestClient(app, headers=ORIGIN) as c:
+        yield login(c, "boss", ADMIN_PASSWORD)

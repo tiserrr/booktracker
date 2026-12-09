@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Admin{% endblock %}
+{% block content %}
+<header class="page-head">
+  <a class="back" href="/account/preferences">Account</a>
+  <h1>Admin</h1>
+  <p class="sub">Invite people, help them back in, see what happened.</p>
+</header>
+
+{% if new_link %}
+<section class="panel new-link" role="status">
+  <h2>{{ new_link.label }}</h2>
+  <p class="sub">Send it yourself. It works once, for {{ new_link.expires }}, and won't be shown again.</p>
+  <input class="link-out" type="text" value="{{ new_link.url }}" readonly aria-label="{{ new_link.label }}">
+  <button class="btn btn-primary btn-block" type="button" data-copy="{{ new_link.url }}">Copy link</button>
+</section>
+{% endif %}
+
+<section class="admin-section">
+  <h2>Invites</h2>
+  <form method="post" action="/admin/invites" class="invite-form row">
+    <label class="grow">Who is it for? <input name="note" maxlength="100" placeholder="Optional, e.g. Anna"></label>
+    <button class="btn btn-primary" type="submit">New invite link</button>
+  </form>
+  {% if invites %}
+  <ul class="admin-list">
+    {% for link, state in invites %}
+    <li>
+      <div class="grow">
+        <span class="title">{{ link.note or "Invite" }}</span>
+        <span class="meta">Created {{ link.created_at | fmt_date }}{% if state == "used" and link.used_by %}, used by {{ link.used_by.username }}{% endif %}</span>
+      </div>
+      <span class="state state-{{ state }}">{{ state | capitalize }}</span>
+      {% if state == "active" %}
+      <form method="post" action="/admin/invites/{{ link.id }}/revoke" data-confirm="Revoke this invite? The link will stop working.">
+        <button class="btn btn-quiet btn-small" type="submit">Revoke</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="sub">No invites yet.</p>
+  {% endif %}
+</section>
+
+<section class="admin-section">
+  <h2>Users</h2>
+  <ul class="admin-list">
+    {% for u in users %}
+    <li>
+      <div class="grow">
+        <span class="title">{{ u.display_name }} <span class="meta">{{ u.username }}</span>{% if u.is_admin %} <span class="badge">Admin</span>{% endif %}</span>
+        <span class="meta">Joined {{ u.created_at | fmt_date }}</span>
+      </div>
+      <form method="post" action="/admin/users/{{ u.id }}/reset-link">
+        <button class="btn btn-quiet btn-small" type="submit">Reset link</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="admin-section">
+  <h2>Activity</h2>
+  {% if events %}
+  <ul class="admin-list activity">
+    {% for e in events %}
+    <li>
+      <div class="grow">
+        <span class="title">{{ event_labels.get(e.action, e.action) }}</span>
+        <span class="meta">{{ e.at | fmt_date }}{% if e.actor %}, by {{ e.actor.username }}{% endif %}{% if e.detail %}, {{ e.detail }}{% endif %}{% if e.action == "ip_blocked" and e.target %}, {{ e.target }}{% endif %}</span>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="sub">Nothing yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

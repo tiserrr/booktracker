@@ -26,4 +26,7 @@ if not db.query(models.User).filter_by(username="demo").first():
     demo = create_user(db, "demo", "Vitalii", "demo-pass-123", retellings_enabled=True)
     db.commit()
     seed_demo(db, demo, user_today(get_prefs(db, demo)))
+demo = db.query(models.User).filter_by(username="demo").one()
+demo.is_admin = True  # the dev demo user can open /admin
+db.commit()
 print("seeded", url)
