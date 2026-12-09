@@ -1,10 +1,12 @@
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import auth
 from app.api import books as books_api
@@ -48,6 +50,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         detail = [{"loc": list(e.get("loc", ())), "msg": e.get("msg", ""), "type": e.get("type", "")}
                   for e in exc.errors()]
         return JSONResponse({"detail": detail}, status_code=422)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_error(request: Request, exc: StarletteHTTPException):
+        # Under /admin a wrong method must look like a missing page, or the admin area can be discovered.
+        if exc.status_code == 405 and (request.url.path == "/admin" or request.url.path.startswith("/admin/")):
+            exc = StarletteHTTPException(404)
+        return await http_exception_handler(request, exc)
 
     @app.get("/healthz")
     def healthz():

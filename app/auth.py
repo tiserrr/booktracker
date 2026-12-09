@@ -57,17 +57,24 @@ class RateLimiter:
         self.limit, self.window = limit, window
         self._fails: dict[str, deque[float]] = defaultdict(deque)
 
-    def _prune(self, key: str, now: float) -> deque[float]:
-        q = self._fails[key]
+    def _prune(self, key: str, now: float) -> int:
+        q = self._fails.get(key)
+        if q is None:
+            return 0
         while q and now - q[0] > self.window:
             q.popleft()
-        return q
+        if not q:
+            del self._fails[key]  # don't keep an entry for every visitor ever seen
+            return 0
+        return len(q)
 
     def blocked(self, key: str) -> bool:
-        return len(self._prune(key, time.monotonic())) >= self.limit
+        return self._prune(key, time.monotonic()) >= self.limit
 
     def fail(self, key: str) -> None:
-        self._fails[key].append(time.monotonic())
+        # Once blocked, stop recording: a flood can't grow memory or keep sliding its own window.
+        if not self.blocked(key):
+            self._fails[key].append(time.monotonic())
 
     def reset(self, key: str) -> None:
         self._fails.pop(key, None)

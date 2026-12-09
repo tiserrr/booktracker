@@ -223,3 +223,22 @@ def test_invite_secret_rejected_on_reset(client, db):
 def test_reset_secret_rejected_on_join(client, db, user):
     _, secret = _link(db, "reset", for_user=user)
     assert client.post("/join/check", data={"secret": secret}).status_code == 404
+
+
+def test_blocked_ip_does_not_grow_limiter(client, app):
+    for _ in range(60):
+        client.post("/join/check", data={"secret": "wrong"})
+    limiter = app.state.link_limiter
+    assert sum(len(q) for q in limiter._fails.values()) == 10
+
+
+def test_limiter_lookup_does_not_store_unknown_keys():
+    from app.auth import RateLimiter
+    limiter = RateLimiter(10, 900)
+    assert limiter.blocked("203.0.113.9") is False
+    assert "203.0.113.9" not in limiter._fails
+
+
+def test_username_field_accepts_trailing_space_in_browser(client):
+    # iOS adds a space after an autocomplete word; the server strips it, so the browser must not refuse it.
+    assert "pattern=" not in client.get("/join").text

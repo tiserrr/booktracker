@@ -21,7 +21,7 @@
       <input type="hidden" name="secret" value="">
       <input type="hidden" name="timezone" value="">
       <div class="trap" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
-      <div class="field"><label>Username <input name="username" value="{{ username or '' }}" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="32" pattern="[A-Za-z0-9._\-]{3,32}" required></label>
+      <div class="field"><label>Username <input name="username" value="{{ username or '' }}" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="32" required></label>
         <span class="hint">3–32 letters, digits, dot, dash or underscore.</span></div>
       <div class="field"><label>Your name <input name="display_name" value="{{ display_name or '' }}" autocomplete="name" maxlength="100" required></label>
         <span class="hint">How the app greets you.</span></div>

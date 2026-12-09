@@ -91,3 +91,10 @@ def test_admin_sees_events_without_secrets(admin_client, db):
 def test_account_shows_admin_link_only_to_admin(auth_client, admin_client):
     assert 'href="/admin"' not in auth_client.get("/account/preferences").text
     assert 'href="/admin"' in admin_client.get("/account/preferences").text
+
+
+def test_admin_wrong_method_is_404_not_405(client, auth_client, admin_client):
+    for c in (client, auth_client, admin_client):
+        assert c.post("/admin").status_code == 404
+        assert c.get("/admin/invites").status_code == 404
+        assert c.get("/admin/users/1/reset-link").status_code == 404

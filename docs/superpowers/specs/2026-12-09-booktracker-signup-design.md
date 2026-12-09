@@ -133,7 +133,8 @@ Vitalii chose: invites + requests + an "open" switch, built in that order, invit
   Limits live in memory, so a restart clears them. That's acceptable for one container.
   *(Builder call)* Only a bad link or a filled trap field counts toward the 10 failures. Form mistakes (taken
   username, a password that breaks the rules, a mismatched repeat) do not, so a fumbling invitee isn't locked out.
-  Guessing usernames with a valid link is already capped by the 5-sign-ups-per-hour limit, and a link is single use.
+  Someone holding a valid link can check whether usernames are taken without limit. That's accepted: only invited
+  people can do it, the link is single use once they sign up, and logins keep their own per-username limit.
 - **Hidden trap field** on the sign-up form: a field people never see. If it's filled in, the request is rejected
   as if the link were bad.
 - **Security headers** on every response: `Referrer-Policy: same-origin` (not `no-referrer` on `/join`/`/reset`: that makes browsers send `Origin: null` on form posts; the fragment never enters a Referer anyway),
