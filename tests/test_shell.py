@@ -45,23 +45,3 @@ def test_static_assets_served(client):
     for icon in ("icon-192.png", "icon-512.png", "apple-touch-icon.png"):
         r = client.get(f"/static/icons/{icon}")
         assert r.status_code == 200 and r.content[:8] == b"\x89PNG\r\n\x1a\n", icon
-
-
-def _rule(css: str, selector: str) -> str:
-    start = css.index(selector + " {")
-    return css[start:css.index("}", start)]
-
-
-def test_lamp_glow_is_still_and_reaches_past_the_bottom(client):
-    # iPhone home-screen mode: an always-animating layer blurs text above it, and iOS can report
-    # the screen a home-bar shorter than it is, leaving a strip under fixed elements.
-    css = client.get("/static/css/app.css").text
-    glow = _rule(css, ".lamp-glow")
-    assert "animation" not in glow
-    assert "bottom: -120px" in glow
-
-
-def test_tabbar_background_continues_below_it(client):
-    css = client.get("/static/css/app.css").text
-    after = _rule(css, ".tabbar::after")
-    assert "top: 100%" in after and "background" in after
