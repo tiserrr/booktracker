@@ -91,8 +91,8 @@ curl -s -o /dev/null -w "%{http_code}\n" https://mealplan.appsforlife.online/   
 `books-backup.timer` runs `deploy/backup.sh` daily at **03:30 UTC** (MealPlan's runs at 03:00). It writes to
 `/var/backups/books`:
 
-- `books-YYYYMMDD.db` — a consistent SQLite copy (SQLite's online backup API, safe while the app runs);
-- `covers-YYYYMMDD.tar.gz` — the downloaded covers;
+- `books-YYYYMMDD-HHMM.db` — a consistent SQLite copy (SQLite's online backup API, safe while the app runs);
+- `covers-YYYYMMDD-HHMM.tar.gz` (UTC; date and time, so several backups a day never overwrite each other) — the downloaded covers;
 
 and deletes files older than 14 days. Run one now with `sudo systemctl start books-backup.service`; see the log with
 `journalctl -u books-backup.service`.
@@ -100,7 +100,7 @@ and deletes files older than 14 days. Run one now with `sudo systemctl start boo
 ### Pull a backup to the Mac
 
 ```bash
-scp ubuntu@162.19.255.143:/var/backups/books/books-$(date -u +%Y%m%d).db ~/Backups/
+scp ubuntu@162.19.255.143:/var/backups/books/"books-$(date -u +%Y%m%d)-*.db" ~/Backups/
 ```
 
 (The backup directory is root-only; if `scp` is refused, copy the file to `~ubuntu` with `sudo cp` and `chown` first.)
@@ -112,7 +112,7 @@ cd /opt/books
 dc="docker compose --env-file image.env -f compose.yaml"
 $dc stop web
 $dc run --rm --no-deps --user root web sh -c 'rm -f /data/books.db-wal /data/books.db-shm'
-$dc cp /var/backups/books/books-YYYYMMDD.db web:/data/books.db
+$dc cp /var/backups/books/books-YYYYMMDD-HHMM.db web:/data/books.db
 $dc run --rm --no-deps --user root web chown 10001:10001 /data/books.db   # the app runs as uid 10001
 $dc start web
 ```

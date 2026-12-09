@@ -6,7 +6,7 @@ set -euo pipefail
 
 app_dir=/opt/books
 dest=/var/backups/books
-stamp="$(date -u +%Y%m%d)"
+stamp="$(date -u +%Y%m%d-%H%M)"
 compose=(docker compose --env-file "$app_dir/image.env" -f "$app_dir/compose.yaml")
 
 install -d -m 700 "$dest"
