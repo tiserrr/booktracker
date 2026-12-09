@@ -137,7 +137,7 @@ textarea { min-height: 8em; resize: vertical; font-family: var(--font-serif); fo
 }
 .tabbar ul {
   list-style: none; margin: 0 auto; padding: 0; max-width: 720px; height: var(--tabbar-h);
-  display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
+  display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: 100%; align-items: center;
 }
 .tabbar a {
   display: flex; flex-direction: column; align-items: center; gap: 3px;
@@ -148,7 +148,7 @@ textarea { min-height: 8em; resize: vertical; font-family: var(--font-serif); fo
 .tabbar a[aria-current="page"] svg { stroke: var(--lamp); }
 
 /* The centre tab is the lamp itself. */
-.tabbar .centre a { position: relative; top: -14px; color: var(--lamp-pale); }
+.tabbar .centre a { position: relative; top: -12px; color: var(--lamp-pale); }
 .orb {
   width: 54px; height: 54px; border-radius: 50%;
   background: radial-gradient(circle at 50% 38%, var(--lamp-pale), var(--lamp) 60%, var(--lamp-deep));

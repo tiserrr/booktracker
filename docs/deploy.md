@@ -27,7 +27,10 @@ Migrations run automatically when the container starts (`alembic upgrade head`).
 1. Create the repository `tiserrr/booktracker` and push `main`.
 2. Add repository secrets:
    - `DEPLOY_HOST` — `162.19.255.143`
-   - `DEPLOY_SSH_KEY` — the private key whose public half is in `deploy`'s `authorized_keys` on the VPS.
+   - `DEPLOY_SSH_KEY` — BookTracker's **own** deploy key (`~/.ssh/booktracker_deploy` on the Mac, comment
+     `booktracker-deploy`). Its public half is in `deploy`'s `authorized_keys` with `restrict`. MealPlan's key is
+     never reused; to revoke BookTracker's deploys, delete that one line.
+   - The server's ed25519 host key is pinned in `deploy.yml`; if the server is ever rebuilt, update it there.
 3. Optionally create an environment called `production` (the deploy job uses it; add a required reviewer there if
    you want to approve each deploy).
 
