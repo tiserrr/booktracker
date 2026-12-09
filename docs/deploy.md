@@ -117,6 +117,35 @@ $dc run --rm --no-deps --user root web chown 10001:10001 /data/books.db   # the 
 $dc start web
 ```
 
+## One-time import
+
+Vitalii's Bookmory history and Doc retellings are loaded once, from a bundle made on the Mac
+(`scripts/importer/`: `propose` → review page → `bundle`). The bundle holds private text: it sits in
+`/tmp` (mode 600, owned by `ubuntu`) only for the load and is deleted straight after. All commands run as `ubuntu`; the CLI prints counts and
+bundle keys (`bm:12`, `gd:7.2`), never titles or text.
+
+```bash
+# 1. Back up first (time-stamped, so each load has its own restore point)
+sudo systemctl start books-backup.service && ls -l /var/backups/books | tail -2
+
+# 2. From the Mac: copy the bundle
+scp imports/work/bundle/bundle.json ubuntu@162.19.255.143:/tmp/bundle.json
+
+# 3. On the server: feed it to the container over stdin (no copy inside the container), then delete it
+chmod 600 /tmp/bundle.json
+cd /opt/books
+sudo -u deploy docker compose --env-file image.env -f compose.yaml exec -T web \
+  python -m app.cli import-bundle vitaliis - < /tmp/bundle.json        # add --replace to redo
+rm /tmp/bundle.json
+```
+
+- A second load needs `--replace`. It replaces only imported books; any imported book changed in the
+  app since (a new session, an edited retelling, an edited book) is kept as it is and listed.
+- If a bundle book matches a book added in the app (same title and first author), nothing is loaded
+  and its key is printed: remove or rename one of them, then load again.
+- `import-finalize vitaliis` marks the import final; after that a load needs `--force`.
+- To undo a load completely, restore the backup taken in step 1 (see Backups).
+
 ## Local development
 
 ```bash

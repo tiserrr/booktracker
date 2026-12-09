@@ -1,5 +1,6 @@
 import argparse
 import getpass
+import json
 import sys
 
 from sqlalchemy import select
@@ -82,6 +83,53 @@ def _seed_demo(args) -> int:
     return 0
 
 
+def _user(db, username: str):
+    return db.scalar(select(models.User).where(models.User.username == username.strip().lower()))
+
+
+def _import_bundle(args) -> int:
+    from pathlib import Path
+
+    from app.domain.importer import ImportBlocked, load_bundle
+    from app.domain.openlibrary import default_client
+    settings = Settings()
+    with make_sessionmaker(make_engine(settings.database_url))() as db, default_client() as client:
+        user = _user(db, args.username)
+        if user is None:
+            print(f"No user {args.username}.", file=sys.stderr)
+            return 1
+        try:
+            source = json.load(sys.stdin) if args.path == "-" else Path(args.path)
+            rep = load_bundle(db, user, source, settings.data_dir, client, replace=args.replace,
+                              force=args.force, covers=not args.no_covers)
+        except ImportBlocked as e:
+            print(f"Nothing imported: {e.reason}.", file=sys.stderr)
+            for key in e.clashes:
+                print(f"- {key}", file=sys.stderr)
+            return 1
+    # Counts and bundle keys only: titles and text stay out of terminals and logs.
+    print(f"Imported {rep.books} books, {rep.reads} reads, {rep.notes} notes, {rep.retellings} retellings, "
+          f"{rep.covers} covers.")
+    if rep.locked:
+        print(f"Kept {len(rep.locked)} book(s) changed in the app since the last import.")
+    for w in rep.warnings:
+        print(f"- {w}")
+    return 0
+
+
+def _import_finalize(args) -> int:
+    from app.domain.importer import finalize
+    settings = Settings()
+    with make_sessionmaker(make_engine(settings.database_url))() as db:
+        user = _user(db, args.username)
+        if user is None:
+            print(f"No user {args.username}.", file=sys.stderr)
+            return 1
+        finalize(db, user)
+    print("Import marked final. Loading again now needs --force.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -100,6 +148,16 @@ def main(argv: list[str] | None = None) -> int:
     sd = sub.add_parser("seed-demo", help="Add a demo year of reading to a user (development only)")
     sd.add_argument("username")
     sd.set_defaults(func=_seed_demo)
+    ib = sub.add_parser("import-bundle", help="Load a one-time import bundle into USERNAME's account")
+    ib.add_argument("username")
+    ib.add_argument("path", help="bundle folder, its bundle.json, or - to read it from stdin")
+    ib.add_argument("--replace", action="store_true", help="replace earlier imported data (keeps books changed in the app)")
+    ib.add_argument("--force", action="store_true", help="load even after import-finalize")
+    ib.add_argument("--no-covers", action="store_true", help="don't fetch covers from Open Library")
+    ib.set_defaults(func=_import_bundle)
+    fi = sub.add_parser("import-finalize", help="Mark USERNAME's import as final")
+    fi.add_argument("username")
+    fi.set_defaults(func=_import_finalize)
     args = parser.parse_args(argv)
     return args.func(args)
 
