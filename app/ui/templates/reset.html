@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}New password{% endblock %}
+{% block body %}
+<main class="login link-page" data-link-page="reset" data-state="{{ state }}">
+  <div class="link-panel">
+    <div class="orb" aria-hidden="true"></div>
+    <h1>BookTracker</h1>
+
+    <p class="sub" data-show="checking">Checking your link…</p>
+    <noscript><p class="alert">This page needs JavaScript to read your link.</p></noscript>
+
+    <div data-show="bad">
+      <p class="alert" role="alert">{{ bad_message }}</p>
+      <p class="sub"><a href="/login">Go to log in</a></p>
+    </div>
+
+    <form method="post" action="/reset" data-show="form" autocomplete="on">
+      <p class="sub">Choose a new password for <strong data-username>{{ username or '' }}</strong>.</p>
+      {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+      <input type="hidden" name="secret" value="">
+      <input type="text" name="username" value="{{ username or '' }}" autocomplete="username" hidden>
+      <div class="trap" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <div class="field"><label>New password <input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="256" required></label>
+        <span class="hint">At least 10 characters. You'll be logged out on your other devices.</span></div>
+      <div class="field"><label>Repeat password <input name="repeat" type="password" autocomplete="new-password" minlength="10" maxlength="256" required></label></div>
+      <button class="btn btn-primary btn-block" type="submit">Save new password</button>
+    </form>
+  </div>
+</main>
+<script src="/static/js/link.js" defer></script>
+{% endblock %}

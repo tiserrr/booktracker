@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models
-from app.auth import RateLimiter, set_session_cookie
+from app.auth import RateLimiter, hash_password, set_session_cookie
 from app.db import get_db
 from app.domain.accounts import (
     UsernameTaken,
@@ -116,6 +116,54 @@ def join(request: Request, secret: str = Form(""), username: str = Form(""), dis
     log_event(db, f"{link.kind}_used", actor=user, target=f"link {link.id}")
     db.commit()
     signups.fail(ip)
+    resp = RedirectResponse("/", status_code=303)
+    set_session_cookie(request, resp, user)
+    return resp
+
+
+# ---- password reset ----
+
+def _find_reset(db: Session, secret: str) -> models.AuthLink | None:
+    link = find_active(db, secret, {"reset"})
+    return link if link is not None and link.for_user is not None else None
+
+
+@router.get("/reset")
+def reset_page(request: Request):
+    return _page(request, "reset.html", "checking")
+
+
+@router.post("/reset/check")
+def reset_check(request: Request, secret: str = Form(""), db: Session = Depends(get_db)):
+    ip = client_ip(request)
+    link = None if _limiter(request).blocked(ip) else _find_reset(db, secret)
+    if link is None:
+        record_bad(request, db, ip)
+        return JSONResponse({"ok": False}, status_code=404)
+    return {"ok": True, "kind": "reset", "username": link.for_user.username}
+
+
+@router.post("/reset")
+def reset(request: Request, secret: str = Form(""), password: str = Form(""), repeat: str = Form(""),
+          website: str = Form(""), db: Session = Depends(get_db)):
+    ip = client_ip(request)
+    if _limiter(request).blocked(ip) or website:
+        return bad_link(request, db, ip, "reset.html")
+    link = _find_reset(db, secret)
+    if link is None:
+        return bad_link(request, db, ip, "reset.html")
+    user = link.for_user
+    error = password_error(password, user.username)
+    if error is None and password != repeat:
+        error = "The passwords don't match."
+    if error is not None:
+        return _page(request, "reset.html", "form", status=400, error=error, username=user.username)
+    if not consume(db, link, user):
+        db.rollback()
+        return bad_link(request, db, ip, "reset.html")
+    user.password_hash = hash_password(password)  # every other device's cookie stops working
+    log_event(db, "reset_used", actor=user, target=f"link {link.id}")
+    db.commit()
     resp = RedirectResponse("/", status_code=303)
     set_session_cookie(request, resp, user)
     return resp

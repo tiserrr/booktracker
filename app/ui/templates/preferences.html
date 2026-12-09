@@ -49,8 +49,8 @@
   {% if pw_error %}<p class="alert" role="alert">{{ pw_error }}</p>{% endif %}
   <input type="text" name="username" value="{{ user.username }}" autocomplete="username" hidden>
   <div class="field"><label>Current password <input type="password" name="current" autocomplete="current-password" required></label></div>
-  <div class="field"><label>New password <input type="password" name="new" autocomplete="new-password" minlength="8" required></label></div>
-  <div class="field"><label>Repeat new password <input type="password" name="repeat" autocomplete="new-password" minlength="8" required></label></div>
+  <div class="field"><label>New password <input type="password" name="new" autocomplete="new-password" minlength="10" maxlength="256" required></label></div>
+  <div class="field"><label>Repeat new password <input type="password" name="repeat" autocomplete="new-password" minlength="10" maxlength="256" required></label></div>
   <button class="btn btn-block" type="submit">Change password</button>
 </form>
 

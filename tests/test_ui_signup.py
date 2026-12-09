@@ -157,3 +157,69 @@ def test_origin_null_is_rejected(app, db):
 def test_secret_never_in_html(client, db):
     _, secret = _link(db)
     assert secret not in client.get("/join").text
+
+
+# ---- reset links ----
+
+def _reset_form(secret, password="brand-new-pass", **extra):
+    data = {"secret": secret, "password": password, "repeat": password, "website": ""}
+    data.update(extra)
+    return data
+
+
+def test_reset_check_shows_username(client, db, user):
+    _, secret = _link(db, "reset", for_user=user)
+    r = client.post("/reset/check", data={"secret": secret})
+    assert r.status_code == 200 and r.json() == {"ok": True, "kind": "reset", "username": "vitalii"}
+
+
+def test_reset_sets_password_and_logs_in(client, db, user):
+    from app.auth import verify_password
+    _, secret = _link(db, "reset", for_user=user)
+    r = client.post("/reset", data=_reset_form(secret), follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/"
+    assert client.get("/").status_code == 200
+    db.expire_all()
+    assert verify_password("brand-new-pass", db.get(models.User, user.id).password_hash)
+    assert _events(db, "reset_used") == 1
+
+
+def test_reset_signs_out_other_devices(app, db, user):
+    from fastapi.testclient import TestClient
+
+    from tests.conftest import ORIGIN, login
+    with TestClient(app, headers=ORIGIN) as old_device, TestClient(app, headers=ORIGIN) as c:
+        login(old_device)
+        assert old_device.get("/", follow_redirects=False).status_code == 200
+        _, secret = _link(db, "reset", for_user=user)
+        assert c.post("/reset", data=_reset_form(secret), follow_redirects=False).status_code == 303
+        r = old_device.get("/", follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"].startswith("/login")
+
+
+def test_reset_link_single_use(client, db, user):
+    _, secret = _link(db, "reset", for_user=user)
+    assert client.post("/reset", data=_reset_form(secret), follow_redirects=False).status_code == 303
+    r = client.post("/reset", data=_reset_form(secret, password="another-pass-9"))
+    assert r.status_code == 404 and BAD in r.text
+
+
+def test_reset_rules_and_trap(client, db, user):
+    _, secret = _link(db, "reset", for_user=user)
+    r = client.post("/reset", data=_reset_form(secret, password="short"))
+    assert r.status_code == 400 and "at least 10 characters" in r.text and secret not in r.text
+    r = client.post("/reset", data=_reset_form(secret, repeat="something-else"))
+    assert r.status_code == 400
+    r = client.post("/reset", data=_reset_form(secret, website="x"))
+    assert r.status_code == 404 and BAD in r.text
+
+
+def test_invite_secret_rejected_on_reset(client, db):
+    _, secret = _link(db)
+    assert client.post("/reset/check", data={"secret": secret}).status_code == 404
+    assert client.post("/reset", data=_reset_form(secret)).status_code == 404
+
+
+def test_reset_secret_rejected_on_join(client, db, user):
+    _, secret = _link(db, "reset", for_user=user)
+    assert client.post("/join/check", data={"secret": secret}).status_code == 404

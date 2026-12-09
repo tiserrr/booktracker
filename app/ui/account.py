@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.auth import current_user, hash_password, set_session_cookie, verify_password
 from app.db import get_db
+from app.domain.accounts import password_error
 from app.domain.preferences import PrefsIn, get_prefs, update_prefs, user_today
 from app.ui.render import render
 
@@ -74,8 +75,8 @@ async def change_password(request: Request, user: models.User = Depends(current_
     error = None
     if not verify_password(current, user.password_hash):
         error = "Current password is wrong."
-    elif len(new) < 8:
-        error = "The new password needs at least 8 characters."
+    elif (rule := password_error(new, user.username)) is not None:
+        error = rule
     elif new != repeat:
         error = "The new passwords don't match."
     if error:

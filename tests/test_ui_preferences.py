@@ -83,7 +83,7 @@ def test_change_password_requires_current(auth_client, db, user, client):
                                                      "repeat": "new-pass-123"})
     assert r.status_code == 422 and "Current password is wrong" in r.text
     r = auth_client.post("/account/password", data={"current": PASSWORD, "new": "short", "repeat": "short"})
-    assert r.status_code == 422 and "at least 8" in r.text
+    assert r.status_code == 422 and "at least 10 characters" in r.text
     r = auth_client.post("/account/password", data={"current": PASSWORD, "new": "new-pass-123",
                                                      "repeat": "other-pass-123"})
     assert r.status_code == 422 and "passwords don&#39;t match" in r.text
@@ -92,3 +92,13 @@ def test_change_password_requires_current(auth_client, db, user, client):
     assert r.status_code == 303
     db.expire_all()
     assert verify_password("new-pass-123", db.get(models.User, user.id).password_hash)
+
+
+def test_change_password_needs_10(auth_client):
+    r = auth_client.post("/account/password", data={"current": PASSWORD, "new": "x" * 9, "repeat": "x" * 9})
+    assert r.status_code == 422 and "at least 10 characters" in r.text
+    r = auth_client.post("/account/password", data={"current": PASSWORD, "new": "vitalii", "repeat": "vitalii"})
+    assert r.status_code == 422
+    r = auth_client.post("/account/password", data={"current": PASSWORD, "new": "x" * 10, "repeat": "x" * 10},
+                         follow_redirects=False)
+    assert r.status_code == 303
