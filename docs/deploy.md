@@ -54,15 +54,30 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now books-backup.timer
 ```
 
-### First user
+### First user (the admin)
+
+Accounts are made only through one-time links. The first one comes from the server (as `ubuntu`; docker runs as
+`deploy`):
 
 ```bash
-cd /opt/books && docker compose --env-file image.env -f compose.yaml exec web \
-  python -m app.cli create-user vitalii --display-name Vitalii --retellings
+cd /opt/books && sudo -u deploy docker compose --env-file image.env -f compose.yaml exec web \
+  python -m app.cli create-setup-link
 ```
 
-It asks for the password twice (at least 8 characters). Then open the site on the iPhone and use
-**Share → Add to Home Screen**.
+It prints a `https://books.appsforlife.online/join#…` link that works once, for 24 hours, and only while no admin
+exists. Open it, sign up, and that account is the admin. Then on the iPhone use **Share → Add to Home Screen**.
+Everyone else joins with invite links from the admin page (Account → Admin).
+
+### Locked out
+
+Admins reset other users from the admin page. If the admin is locked out:
+
+```bash
+cd /opt/books && sudo -u deploy docker compose --env-file image.env -f compose.yaml exec web \
+  python -m app.cli create-reset-link vitalii
+```
+
+`create-user` still exists for development and tests.
 
 ## Checks after a deploy
 
