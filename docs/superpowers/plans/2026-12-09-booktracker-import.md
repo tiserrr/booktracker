@@ -6,7 +6,7 @@
 
 **Architecture:**
 - **On the Mac,** scripts in `scripts/importer/` (outside the app package) parse the files into a *proposal*. A tiny local server shows a review page that writes `decisions.json`. A bundler combines both into a checked *bundle*.
-- **In the app,** one domain module plus a CLI command load the bundle inside the server container. A small app change shows note photos.
+- **In the app,** one domain module plus a CLI command load the bundle inside the server container.
 
 **Tech Stack:** Python 3.12, stdlib `csv` / `http.server`, `python-docx` (dev-only dependency), SQLAlchemy, existing `app.domain.openlibrary` for covers.
 
@@ -39,10 +39,9 @@
   - With `--replace` it removes only `bookmory` / `gdoc` rows of that user, except locked books.
   - A **clash** (a bundle book with the same normalised title + first author as a `source="app"` book) stops the load before any write.
   - It prints counts only. After `import_final`, it needs `--force`.
-- **Backups:** files are named `books-YYYYMMDD-HHMM.db` / `files-YYYYMMDD-HHMM.tar.gz`, with 14-day cleanup. The archive holds `covers/` and `notes/`.
-- **Covers and note photos:**
-  - Covers: Open Library by ISBN (`https://covers.openlibrary.org/b/isbn/<isbn>-L.jpg?default=false`), then the first `search_openlibrary(title + " " + first author)` candidate with a cover. Otherwise none (the app's existing cover placeholder shows).
-  - Note photos: `data_dir/notes/<user_id>/<32-hex>.jpg`, served only to their owner.
+- **Backups:** files are named `books-YYYYMMDD-HHMM.db` / `covers-YYYYMMDD-HHMM.tar.gz`, with 14-day cleanup.
+- **Covers:** Open Library by ISBN (`https://covers.openlibrary.org/b/isbn/<isbn>-L.jpg?default=false`), then the first `search_openlibrary(title + " " + first author)` candidate with a cover. Otherwise none (the app's existing cover placeholder shows).
+- **Notes:** only notes with real text are imported (not photo-only notes, not a note whose text is just "."). No photos (Vitalii, 2026-12-09).
 
 ## Review Focus
 
@@ -59,35 +58,17 @@
 
 ---
 
-### Task 1: Show note photos; time-stamped backups
+### Task 1: Time-stamped backups
 
 **Files:**
-- Create: `app/api/note_images.py` (route `GET /note-images/{user_id}/{name}`, a copy of the `covers.py` rules)
 - Modify:
-  - `app/main.py`: include the router
-  - `app/ui/templates/book.html`: in the notes list, `<img class="note-photo" src="/note-images/…" alt="Note photo" loading="lazy">` when `image_path` is set
-  - `app/static/css/app.css`: `.note-photo { max-width: 100%; border-radius: 10px; margin-top: 8px; }`
-  - `deploy/backup.sh`: stamp `+%Y%m%d-%H%M`; archive `covers` and `notes` into `files-<stamp>.tar.gz`; cleanup matches `books-*.db` and `files-*.tar.gz` (and still old `covers-*.tar.gz`)
+  - `deploy/backup.sh`: stamp `+%Y%m%d-%H%M`; cleanup still matches `books-*.db` and `covers-*.tar.gz`
   - `docs/deploy.md`: the backup file names
-- Test: `tests/test_note_images.py`
+- Test: `tests/test_backup_script.py`
 
-**Interfaces:**
-- Produces: `note_image_url(note: models.Note) -> str | None`, a helper in `app/ui/format.py` registered in `FILTERS`. It returns `/note-images/<user_id>/<name>` for `image_path` `notes/<user_id>/<name>`.
-
-- [ ] **Step 1: Write the failing tests.**
-
-```python
-def test_owner_gets_photo(auth_client, db, user, settings): ...      # write data_dir/notes/<uid>/<hex>.jpg, note row → 200, image/jpeg
-def test_other_user_404(other_client, db, user, settings): ...
-def test_bad_name_404(auth_client, user): ...                        # "../x.jpg", "abc.jpg" → 404
-def test_book_page_shows_photo(auth_client, db, user, settings): ... # book page HTML contains the img src
-def test_backup_script_names(): ...                                  # backup.sh text has '+%Y%m%d-%H%M', 'notes', "files-"
-```
-
-- [ ] **Step 2: Run** `pytest tests/test_note_images.py -v` → expect FAIL.
-- [ ] **Step 3: Implement** as described in Files.
-- [ ] **Step 4: Run** `pytest -q -m "not docker"` and `shellcheck deploy/backup.sh` → expect PASS and clean.
-- [ ] **Step 5: Commit.** `feat: note photos on the book page; time-stamped backups incl. notes`
+- [ ] **Step 1: Write the failing test.** `test_backup_stamp_has_time()` asserts the backup.sh text contains `+%Y%m%d-%H%M`.
+- [ ] **Step 2: Run** → expect FAIL. **Step 3: Implement.** **Step 4: Run** `pytest -q -m "not docker"` and `shellcheck deploy/backup.sh` → expect PASS and clean.
+- [ ] **Step 5: Commit.** `chore: time-stamped backups so two imports a day can each be undone`
 
 ### Task 2: Bookmory parser
 
@@ -105,7 +86,7 @@ def test_backup_script_names(): ...                                  # backup.sh
 - Produces, in `scripts/importer/model.py`:
   - `@dataclass BmRead(log: int, status: str, started_on: date | None, finished_on: date | None, rating: float | None, time_seconds: int | None, comment: str | None)`
   - `@dataclass BmBook(row: int, title: str, authors: list[str], translators: list[str], publisher: str | None, language: str | None, isbn: str | None, format: str | None, total_pages: int | None, tags: list[str], kind: str | None, reads: list[BmRead])`
-  - `@dataclass BmNote(row: int, book_row: int | None, title: str, date: date, page: int | None, text: str | None, image_file: str | None)`
+  - `@dataclass BmNote(row: int, book_row: int | None, title: str, date: date, page: int | None, text: str)`. Notes without real text are not returned.
 - Produces, in `scripts/importer/bookmory.py`:
   - `parse_books(path: Path) -> list[BmBook]`
   - `parse_notes(path: Path, books: list[BmBook]) -> list[BmNote]`. Notes link to books by exact title.
@@ -128,7 +109,7 @@ def test_quoted_fields_and_translators(tmp_path): ...  # Review Focus 2
 def test_format_from_book_type_only(tmp_path): ...     # "#Audiobook" tag + Paperback → "paper"
 def test_notes_link_by_title(tmp_path): ...
 @pytest.mark.realdata
-def test_real_export_counts(): ...                     # 109 books; kinds 53/17/39 None; "Trading in the Zone" 2 reads; Reminiscences pages None; 6 notes
+def test_real_export_counts(): ...                     # 109 books; kinds 53/17/39 None; "Trading in the Zone" 2 reads; Reminiscences pages None; 1 note with text
 ```
 
 - [ ] **Step 2: Run** `pytest tests/importer -q` → expect FAIL.
@@ -280,12 +261,12 @@ def test_post_writes_decisions(tmp_path): ...
 - Test: `tests/importer/test_bundle.py`
 
 **Interfaces:**
-- Produces: `make_bundle(proposal: dict, decisions: dict, notes_dir: Path, out_dir: Path) -> dict`. It writes `out_dir/bundle.json` and `out_dir/notes/<file>`, and returns the stats.
+- Produces: `make_bundle(proposal: dict, decisions: dict, out_dir: Path) -> dict`. It writes `out_dir/bundle.json` and returns the stats.
 - Raises `BundleError` with the list of problems.
 - `bundle.json` holds:
   - `version: 1`
   - `books`: each with all fields, `import_key`, kind, series, and `reads` (each with `import_key`)
-  - `notes`: each with `import_key`, `book_key`, date, page, text, `image`
+  - `notes`: each with `import_key`, `book_key`, date, page, text
   - `retellings`: each with `import_key`, `book_key`, `read_key`, `date`, `text`
 - CLI: `python -m scripts.importer.bundle --out imports/work/bundle` (prints counts and checks).
 
@@ -331,7 +312,6 @@ def test_word_total_check(tmp_path): ...
 **Behaviour:**
 - One transaction.
 - Series are found or created by name per user.
-- Note photos are copied with new hex names.
 - Covers are fetched after the commit, each in its own small commit. A cover failure is a warning, not an error.
 - Every run writes the activity event `import_loaded` (detail = counts). `import-finalize` writes `import_final`.
 
@@ -343,7 +323,6 @@ def test_clash_blocks_before_write(db, user, tmp_path): ...     # app book "Dune
 def test_second_load_needs_replace(db, user, tmp_path): ...
 def test_replace_keeps_locked_and_app_data(db, user, tmp_path): ...  # Review Focus 4
 def test_final_needs_force(db, user, tmp_path): ...
-def test_note_photo_copied_and_served_path(db, user, tmp_path): ...
 def test_cover_failure_is_warning(db, user, tmp_path): ...      # fake client returning 500
 def test_stats_after_import(db, user, tmp_path): ...            # Review Focus 5
 def test_cli_prints_counts_only(...): ...                       # stdout has no title from the bundle
@@ -355,7 +334,7 @@ def test_cli_prints_counts_only(...): ...                       # stdout has no 
 ### Task 8: Final review, then the real import (with Vitalii)
 
 - [ ] Run the whole suite (including `-m docker`) and do the final branch review as the execution skill describes. Fix the findings.
-- [ ] **Stop, and ask Vitalii before deploying.** Then push to `main` (deploys the loader, photo display and backup change).
+- [ ] **Stop, and ask Vitalii before deploying.** Then push to `main` (deploys the loader and the backup change).
 - [ ] Run `propose` on the real files. Start `review.py` and open it in the browser pane for Vitalii. **Wait until he says he's done.**
 - [ ] Run `bundle` and show him its counts and checks.
 - [ ] On the server, as `ubuntu`:

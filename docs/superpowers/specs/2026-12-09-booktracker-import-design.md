@@ -17,10 +17,8 @@ After the import he uses only BookTracker.
 
 ## What changed since §8
 
-- *(Builder check, my call)* **Note photos get a small display in the app.** Five of the six Bookmory notes are
-  photos with no text, so without it they'd show as empty entries. This needs a per-user image route (owner only,
-  like covers) and the photo in the book page's notes. Photos are stored under the data volume and included in the
-  nightly backup (`backup.sh` archives them alongside covers).
+- **Vitalii, 2026-12-09:** note photos are **not** imported or shown. Only Bookmory notes with real text are
+  imported (photo-only notes and a note whose text is just "." are dropped).
 - Importers for other users are **not** built. New users will import through a future MCP (parked idea).
   So this import runs **once, for Vitalii only**, and **nothing is added to the app's UI**.
 - §8 put "Settings → Import" with upload and a review screen inside the app. **Decided instead (Vitalii,
@@ -31,7 +29,7 @@ After the import he uses only BookTracker.
 - Everything in §8.1 and §8.2 lands in his account:
   - books, reads, ratings, reading time;
   - fiction/non-fiction, series;
-  - notes with photos;
+  - notes with text;
   - covers;
   - one imported retelling per matched book.
 - Every guess is confirmed by Vitalii once, on one page, before anything touches the server.
@@ -66,8 +64,7 @@ After the import he uses only BookTracker.
    - A summary at the top: X books, Y reads, Z retellings, N notes, words per year.
    - A preview of each matched retelling (first lines and word count), so a wrong match is visible.
    - Decisions are saved as he goes, so he can stop and come back.
-3. **Bundle (Mac).** A script combines the proposal and his decisions into one bundle: a JSON file plus the 5
-   note photos. It checks the bundle before writing it:
+3. **Bundle (Mac).** A script combines the proposal and his decisions into one bundle: a JSON file and the notes with text. It checks the bundle before writing it:
    - every Doc section is either attached to exactly one book or explicitly skipped;
    - no book is duplicated;
    - the total retelling word count matches the Doc's, minus the skipped sections.
@@ -75,7 +72,6 @@ After the import he uses only BookTracker.
    `import-bundle USERNAME PATH`, loads it:
    - Inserts everything with `source` = `bookmory` (books, reads, notes) or `gdoc` (retelling sessions, with
      `retelling_source` `imported`), and a stable `import_key` (Bookmory row + log number; Doc heading).
-   - Copies note photos into the data volume.
    - Fetches covers from Open Library (ISBN, then title+author) using the app's existing cover code. Books
      without a cover get the generated lamp-palette cover already used in the app.
    - Prints only counts. The bundle file is deleted from the server afterwards.
