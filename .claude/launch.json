@@ -1,6 +1,30 @@
 {
   "version": "0.0.1",
   "configurations": [
-    {"name": "booktracker", "runtimeExecutable": "./scripts/dev.sh", "runtimeArgs": [], "port": 8765}
+    {
+      "name": "booktracker",
+      "runtimeExecutable": "./scripts/dev.sh",
+      "runtimeArgs": [],
+      "port": 8765
+    },
+    {
+      "name": "import-review",
+      "runtimeExecutable": "./scripts/import_review.sh",
+      "runtimeArgs": [],
+      "port": 8766
+    },
+    {
+      "name": "import-review-demo",
+      "runtimeExecutable": "./scripts/import_review.sh",
+      "runtimeArgs": [
+        "--port",
+        "8767",
+        "--proposal",
+        "imports/demo/proposal.json",
+        "--decisions",
+        "imports/demo/decisions.json"
+      ],
+      "port": 8767
+    }
   ]
 }

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Import review</title>
+<style>
+@font-face { font-family: "Newsreader"; font-weight: 400; font-display: swap; src: url(/fonts/newsreader-400.woff2) format("woff2"); }
+@font-face { font-family: "Newsreader"; font-weight: 400; font-display: swap; src: url(/fonts/literata-cyr-400.woff2) format("woff2");
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: "Sora"; font-weight: 400; font-display: swap; src: url(/fonts/sora-400.woff2) format("woff2"); }
+@font-face { font-family: "Sora"; font-weight: 600; font-display: swap; src: url(/fonts/sora-600.woff2) format("woff2"); }
+:root {
+  --bg: #1B2238; --panel: #1F2740; --panel-2: #26304D; --line: rgba(242, 233, 216, .10);
+  --text: #F2E9D8; --muted: #B9B3C9; --faint: #8A85A0;
+  --lamp: #F0B44C; --lamp-pale: #FFE3A3; --fiction: #9C8FD9; --nonfiction: #5FB3A6; --danger: #E88B7A;
+  --serif: "Newsreader", Georgia, serif; --sans: "Sora", system-ui, -apple-system, sans-serif;
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(--sans); }
+main { max-width: 760px; margin: 0 auto; padding: 0 16px 96px; }
+h1, h2 { font-family: var(--serif); font-weight: 400; line-height: 1.15; }
+h1 { font-size: 2rem; margin: 28px 0 6px; }
+h2 { font-size: 1.45rem; margin: 40px 0 4px; }
+.lede, .hint { color: var(--muted); margin: 0 0 14px; }
+.bar { position: sticky; top: 0; z-index: 2; background: rgba(27, 34, 56, .94); backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--line); }
+.bar div { max-width: 760px; margin: 0 auto; padding: 10px 16px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.todo { color: var(--lamp-pale); font-weight: 600; }
+.todo.done { color: var(--nonfiction); }
+.saved { color: var(--faint); font-size: .85rem; margin-left: auto; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 10px 0; }
+.card.open { border-color: rgba(240, 180, 76, .55); }
+.doc-title { font-family: var(--serif); font-size: 1.15rem; }
+.meta { color: var(--faint); font-size: .85rem; }
+.preview { font-family: var(--serif); color: var(--muted); font-size: .98rem; margin: 8px 0 10px; white-space: pre-line;
+  max-height: 7.5em; overflow: hidden; }
+select, input[type=text], input[type=number] { width: 100%; font: inherit; color: var(--text); background: var(--panel-2);
+  border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; }
+input[type=number] { width: 6em; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.row .grow { flex: 1 1 14em; min-width: 0; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; flex: none; }
+.seg button { font: inherit; border: 0; background: transparent; color: var(--muted); padding: 6px 12px; cursor: pointer; }
+.seg button[aria-pressed=true][data-v=fiction] { background: var(--fiction); color: #17142a; }
+.seg button[aria-pressed=true][data-v=nonfiction] { background: var(--nonfiction); color: #0f2420; }
+.book { font-family: var(--serif); font-size: 1.05rem; }
+.why { color: var(--faint); font-size: .8rem; }
+label.check { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: .9rem; }
+details > summary { cursor: pointer; color: var(--lamp); margin: 36px 0 4px; font-family: var(--serif); font-size: 1.35rem; }
+.btn { font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: 12px 20px; cursor: pointer;
+  background: var(--lamp); color: #2A1E08; }
+.empty { color: var(--faint); font-style: italic; }
+:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="bar"><div>
+  <span class="todo" id="todo">Loading…</span>
+  <span class="meta" id="years"></span>
+  <span class="saved" id="saved" aria-live="polite"></span>
+</div></div>
+<main>
+  <h1>Check the import</h1>
+  <p class="lede" id="summary"></p>
+
+  <h2>Retellings to check</h2>
+  <p class="hint">Pick the book each retelling belongs to, or skip it. The closest guesses are listed first.</p>
+  <div id="check"></div>
+
+  <h2>Short retellings</h2>
+  <p class="hint">Under 40 words, so they're skipped unless you pick a book.</p>
+  <div id="short"></div>
+
+  <h2>Fiction or non-fiction?</h2>
+  <p class="hint">These books had no Fiction or Nonfiction tag in Bookmory.</p>
+  <div id="kind"></div>
+
+  <h2>Series</h2>
+  <p class="hint">Guessed from titles and authors. Fix the name or number, or untick it.</p>
+  <div id="series"></div>
+
+  <details>
+    <summary id="looks-right-title">Matches that look right</summary>
+    <p class="hint">Still changeable.</p>
+    <div id="looks-right"></div>
+  </details>
+
+  <p style="margin-top:36px"><button class="btn" id="accept" type="button">Accept all remaining guesses</button></p>
+  <p class="hint" id="accept-note" aria-live="polite"></p>
+</main>
+<script src="/review.js"></script>
+</body>
+</html>
