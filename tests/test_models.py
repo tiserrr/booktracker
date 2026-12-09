@@ -10,7 +10,7 @@ from app.db import make_engine
 
 TABLES = {
     "users", "user_preferences", "series", "books", "reads",
-    "reading_sessions", "notes", "timers", "alembic_version",
+    "reading_sessions", "notes", "timers", "alembic_version", "auth_links", "activity_events",
 }
 
 
