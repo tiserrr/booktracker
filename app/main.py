@@ -33,6 +33,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.templates.env.globals["progress_label"] = FILTERS["progress_label"]
     app.state.rate_limiter = auth.RateLimiter()
     app.state.ip_login_limiter = auth.RateLimiter(20, 15 * 60)
+    app.state.link_limiter = auth.RateLimiter(10, 15 * 60)
+    app.state.signup_limiter = auth.RateLimiter(5, 60 * 60)
     app.add_middleware(SecurityMiddleware)
     app.state.http_client_factory = default_client
 

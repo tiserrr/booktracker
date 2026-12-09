@@ -136,7 +136,7 @@ Vitalii chose: invites + requests + an "open" switch, built in that order, invit
   Guessing usernames with a valid link is already capped by the 5-sign-ups-per-hour limit, and a link is single use.
 - **Hidden trap field** on the sign-up form: a field people never see. If it's filled in, the request is rejected
   as if the link were bad.
-- **Security headers** on every response: `Referrer-Policy: same-origin` (`no-referrer` on `/join`, `/reset`),
+- **Security headers** on every response: `Referrer-Policy: same-origin` (not `no-referrer` on `/join`/`/reset`: that makes browsers send `Origin: null` on form posts; the fragment never enters a Referer anyway),
   `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and a Content Security Policy that allows scripts
   only from the app itself. Templates use a few inline `style="width: …"` attributes for progress bars, so styles
   allow inline for now.

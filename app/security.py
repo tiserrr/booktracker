@@ -8,7 +8,6 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 SESSION_COOKIE = "bt_session"
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
-NO_REFERRER = ("/join", "/reset")
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
        "img-src 'self' data: https://covers.openlibrary.org; font-src 'self'; connect-src 'self'; "
        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
@@ -31,10 +30,6 @@ def _has_session_cookie(headers: Headers) -> bool:
     return any(part.strip().startswith(f"{SESSION_COOKIE}=") for part in headers.get("cookie", "").split(";"))
 
 
-def _no_referrer(path: str) -> bool:
-    return any(path == p or path.startswith(p + "/") for p in NO_REFERRER)
-
-
 class SecurityMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -44,14 +39,14 @@ class SecurityMiddleware:
             await self.app(scope, receive, send)
             return
         headers = Headers(scope=scope)
-        path = scope["path"]
 
         async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
                 h = MutableHeaders(scope=message)
                 h["X-Content-Type-Options"] = "nosniff"
                 h["X-Frame-Options"] = "DENY"
-                h["Referrer-Policy"] = "no-referrer" if _no_referrer(path) else "same-origin"
+                # same-origin, not no-referrer: no-referrer makes browsers send "Origin: null" on form posts.
+                h["Referrer-Policy"] = "same-origin"
                 h["Content-Security-Policy"] = CSP
             await send(message)
 

@@ -431,3 +431,17 @@ ol.mini-list.top { counter-reset: top; margin-top: 10px; }
   .lamp-glow, .timer-dot { animation: none; }
   * { transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---- One-time link pages (join, reset) ---- */
+.link-panel { width: 100%; max-width: 360px; }
+.link-panel .orb { width: 64px; height: 64px; margin: 0 auto 22px; }
+.link-panel h1, .link-panel > .sub, .link-panel [data-show] > .sub { text-align: center; }
+.link-page [data-show], .link-page [data-kind-only] { display: none; }
+.link-page[data-state="checking"] [data-show="checking"],
+.link-page[data-state="bad"] [data-show="bad"],
+.link-page[data-state="form"] [data-show="form"] { display: block; }
+.link-page[data-kind="setup"] [data-kind-only="setup"],
+.link-page[data-kind="invite"] [data-kind-only="invite"] { display: block; }
+.link-page form .alert { margin-bottom: 14px; }
+.trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.hint { display: block; color: var(--muted); font-size: .78rem; margin-top: 5px; }

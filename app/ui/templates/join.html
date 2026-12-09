@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Join{% endblock %}
+{% block body %}
+<main class="login link-page" data-link-page="join" data-state="{{ state }}"{% if kind %} data-kind="{{ kind }}"{% endif %}>
+  <div class="link-panel">
+    <div class="orb" aria-hidden="true"></div>
+    <h1>BookTracker</h1>
+
+    <p class="sub" data-show="checking">Checking your link…</p>
+    <noscript><p class="alert">This page needs JavaScript to read your link.</p></noscript>
+
+    <div data-show="bad">
+      <p class="alert" role="alert">{{ bad_message }}</p>
+      <p class="sub"><a href="/login">Go to log in</a></p>
+    </div>
+
+    <form method="post" action="/join" data-show="form" autocomplete="on">
+      <p class="sub" data-kind-only="invite">You're invited. Create your account.</p>
+      <p class="sub" data-kind-only="setup">Create the first account. It will be the admin.</p>
+      {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+      <input type="hidden" name="secret" value="">
+      <input type="hidden" name="timezone" value="">
+      <div class="trap" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <div class="field"><label>Username <input name="username" value="{{ username or '' }}" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="32" pattern="[A-Za-z0-9._\-]{3,32}" required></label>
+        <span class="hint">3–32 letters, digits, dot, dash or underscore.</span></div>
+      <div class="field"><label>Your name <input name="display_name" value="{{ display_name or '' }}" autocomplete="name" maxlength="100" required></label>
+        <span class="hint">How the app greets you.</span></div>
+      <div class="field"><label>Password <input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="256" required></label>
+        <span class="hint">At least 10 characters.</span></div>
+      <div class="field"><label>Repeat password <input name="repeat" type="password" autocomplete="new-password" minlength="10" maxlength="256" required></label></div>
+      <button class="btn btn-primary btn-block" type="submit">Create account</button>
+    </form>
+  </div>
+</main>
+<script src="/static/js/link.js" defer></script>
+{% endblock %}
