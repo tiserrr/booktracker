@@ -45,3 +45,11 @@ def test_static_assets_served(client):
     for icon in ("icon-192.png", "icon-512.png", "apple-touch-icon.png"):
         r = client.get(f"/static/icons/{icon}")
         assert r.status_code == 200 and r.content[:8] == b"\x89PNG\r\n\x1a\n", icon
+
+
+def test_home_screen_app_status_bar_is_not_translucent(auth_client, client):
+    # iOS 26+ blurs the top of a home-screen app drawn under a translucent status bar,
+    # and sizes its screen short so the tab bar floats above the bottom edge.
+    for html in (auth_client.get("/").text, client.get("/login").text):
+        assert "black-translucent" not in html
+        assert 'name="apple-mobile-web-app-capable"' in html
