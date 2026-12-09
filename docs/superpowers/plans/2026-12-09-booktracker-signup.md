@@ -165,7 +165,7 @@ def test_reset_link_printed(...): ...                    # stdout has "/reset#"
 ```
 
 - [ ] **Step 2: Run** `pytest tests/test_cli.py -v` → expect FAIL.
-- [ ] **Step 3: Implement.** Print only the URL line plus one line naming its expiry.
+- [ ] **Step 3: Implement.** Print only the URL line plus one line naming its expiry. Log `setup_link_created` / `reset_link_created` (actor none, detail "cli").
 - [ ] **Step 4: Run** `pytest -q -m "not docker"` → expect PASS.
 - [ ] **Step 5: Commit.** `feat: CLI setup and reset links`
 
@@ -196,7 +196,7 @@ def test_reset_link_printed(...): ...                    # stdout has "/reset#"
   - stores it in `sessionStorage["bt-link"]`;
   - calls `history.replaceState` to drop the hash;
   - POSTs `{secret}` as a form to `/join/check`;
-  - shows the form on `200 {"ok": true, "kind": …}`, or the bad-link message on 404.
+  - shows the form on `200 {"ok": true, "kind": …}`, or the bad-link message on 404. It also fills the hidden `timezone` field from `Intl.DateTimeFormat().resolvedOptions().timeZone`.
 - **`POST /join`** takes secret, username, display_name, password, repeat, timezone and `website` (the trap field, hidden from people with CSS and `tabindex=-1` + `autocomplete=off`). Order of checks:
   1. IP blocked by `link_limiter` → bad link.
   2. Trap filled → bad link.
