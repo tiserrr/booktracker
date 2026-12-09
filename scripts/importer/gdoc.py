@@ -11,7 +11,7 @@ YEAR = re.compile(r"\d{4}")
 # “Title”, Author — also «…», "…", odd spacing, and no author at all
 HEADING = re.compile(r'^[“"«„]\s*(?P<title>.+?)\s*[”"»“]\s*(?:,\s*(?P<author>.+?))?\s*$')
 TRILOGY = re.compile(r"\(\s*трилогія\s*\)", re.IGNORECASE)
-PART = re.compile(r"^Частина\s+(Перша|Друга|Третя)\b")
+PART = re.compile(r"^Частина\s+(Перша|Друга|Третя)\b\s*[:.\-–—]?\s*(?P<title>.*)$")
 PART_NO = {"Перша": 1, "Друга": 2, "Третя": 3}
 
 
@@ -36,12 +36,16 @@ def _section(index, year, title, author, paras, part=None) -> DocSection:
 
 def _split_trilogy(index, year, title, author, paras) -> list[DocSection]:
     parts: list[list[str]] = [[]]
+    titles = [title]
     for p in paras:
         m = PART.match(p)
         if m and PART_NO[m.group(1)] > 1:
             parts.append([])
+            titles.append(title)
+        if m and m.group("title").strip():
+            titles[-1] = _clean(m.group("title"))  # each part is matched on its own book's title
         parts[-1].append(p)
-    return [_section(index, year, title, author, ps, part=n) for n, ps in enumerate(parts, start=1)]
+    return [_section(index, year, t, author, ps, part=n) for n, (t, ps) in enumerate(zip(titles, parts), start=1)]
 
 
 def parse_doc(path: Path) -> list[DocSection]:

@@ -91,6 +91,8 @@ def test_trilogy_split(tmp_path):
     assert s[0].text == "вступ\n\nЧастина Перша: Задача трьох тіл\n\nодин"
     assert s[1].text == "Частина Друга: Темний ліс\n\nдва"
     assert s[0].author == "Лю Цисінь" and s[3].text.startswith("Частина Друга")
+    # each part is matched on its own book's title
+    assert [x.title for x in s] == ["Задача трьох тіл", "Темний ліс", "Вічне життя", "Інша"]
 
 
 REAL = Path(__file__).resolve().parents[2] / "imports" / "Books.docx"
