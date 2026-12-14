@@ -109,6 +109,9 @@ input, select, textarea {
   padding: 11px 12px;
 }
 input::placeholder, textarea::placeholder { color: var(--faint); }
+/* iPhone Safari gives date fields a native minimum width that spills into the next column: lay them out like text. */
+input[type=date] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; min-height: 46px; }
+input[type=date]::-webkit-date-and-time-value { text-align: left; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 0; }
 textarea { min-height: 8em; resize: vertical; font-family: var(--font-serif); font-size: 17px; line-height: 1.55; }
 .field + .field { margin-top: 14px; }
@@ -173,10 +176,11 @@ textarea { min-height: 8em; resize: vertical; font-family: var(--font-serif); fo
 .badge { font-size: .72rem; padding: 2px 8px; border-radius: 999px; background: rgba(156, 143, 217, .16); color: #CFC7F2; }
 .empty { padding: 28px 4px; color: var(--muted); }
 .link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--muted); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.two > * { min-width: 0; }
 .two .field + .field { margin-top: 0; }
 .two .narrow { max-width: 120px; justify-self: end; width: 100%; }
-.two:has(.narrow) { grid-template-columns: 1fr 110px; }
+.two:has(.narrow) { grid-template-columns: minmax(0, 1fr) 110px; }
 .danger-zone { margin-top: 32px; padding-top: 18px; border-top: 1px solid var(--line); }
 fieldset { border: 0; padding: 0; margin: 0; }
 legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: 6px; }
