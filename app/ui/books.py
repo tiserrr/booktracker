@@ -108,25 +108,42 @@ def _book_values(b: models.Book) -> dict:
 CURRENT_LABEL = {"pages": "Current page", "percent": "Percent read", "minutes": "Minutes listened"}
 
 
-def _backfill_from_form(form, today: date) -> tuple[tuple[date, float] | None, dict, str | None]:
-    """The "already started" fields: (start date, where they are now), the raw values, and an error if any."""
-    values = {"already_started": form.get("already_started") == "1",
+def _start_from_form(form, today: date, always: bool) -> tuple[tuple[date, float | None] | None, dict, str | None]:
+    """Whether to start reading now, and from when: (start date, where they are now or None), raw values, error.
+
+    A filled-in start date or page always means "reading", whatever else the form says: nobody types them for a
+    book they haven't started. `always` is the Start page, where empty fields mean "start today".
+    """
+    values = {"shelf": (form.get("shelf") or "").strip(),
               "started_on": (form.get("started_on") or "").strip(), "current": (form.get("current") or "").strip()}
-    if not values["already_started"]:
+    filled = bool(values["started_on"] or values["current"])
+    if filled:
+        values["shelf"] = "reading"
+    if not (always or filled or values["shelf"] == "reading" or form.get("already_started") == "1"):
         return None, values, None
     try:
-        started_on = date.fromisoformat(values["started_on"])
+        started_on = date.fromisoformat(values["started_on"]) if values["started_on"] else today
     except ValueError:
         return None, values, "Choose the date you started reading"
+    current = None
+    if values["current"]:
+        try:
+            current = _num_or_none(values["current"])
+        except ValueError:
+            current = 0
     try:
-        current = _num_or_none(values["current"])
-    except ValueError:
-        current = None
-    try:
-        library.check_backfill(started_on, current or 0, today)
+        library.check_backfill(started_on, current, today)
     except library.BackfillError as e:
         return None, values, str(e)
     return (started_on, current), values, None
+
+
+def _start(db, user, book_id: int, plan: tuple[date, float | None], today: date) -> None:
+    started_on, current = plan
+    if current is None:
+        library.start_read(db, user, book_id, started_on)
+    else:
+        library.start_read_backfilled(db, user, book_id, started_on, current, today)
 
 
 @router.get("/books/new", response_class=HTMLResponse)
@@ -140,17 +157,19 @@ async def create_book(request: Request, user: models.User = Depends(current_user
     form = await request.form()
     today = user_today(get_prefs(db, user))
     data, values, errors = _form_to_book(form)
-    backfill, started_values, error = _backfill_from_form(form, today)
+    plan, started_values, error = _start_from_form(form, today, always=False)
     values |= started_values
     if error:
         errors.append(error)
+    elif values["shelf"] not in ("want", "reading"):
+        errors.append("Choose Want to read or Reading now")
     if data is None or errors:
         return render(request, db, user, "book_form.html", "library", status_code=422, book=None,
                       values=values, errors=errors)
     book = library.create_book(db, user, data)
     attach_cover(request, db, user, book, data.cover_url)
-    if backfill:
-        library.start_read_backfilled(db, user, book.id, backfill[0], backfill[1], today)
+    if plan:
+        _start(db, user, book.id, plan, today)
     return _redirect(f"/books/{book.id}")
 
 
@@ -238,13 +257,10 @@ async def start_reading(book_id: int, request: Request, user: models.User = Depe
     if current is not None and current.status in ("reading", "paused"):
         raise HTTPException(409, "This book is already being read")
     today = user_today(get_prefs(db, user))
-    backfill, values, error = _backfill_from_form(await request.form(), today)
+    plan, values, error = _start_from_form(await request.form(), today, always=True)
     if error:
         return _start_page(request, db, user, book, values, error, status_code=422)
-    if backfill:
-        library.start_read_backfilled(db, user, book.id, backfill[0], backfill[1], today)
-    else:
-        library.start_read(db, user, book.id, today)
+    _start(db, user, book.id, plan, today)
     return _redirect(f"/books/{book.id}")
 
 

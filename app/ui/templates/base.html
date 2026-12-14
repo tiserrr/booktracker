@@ -12,9 +12,9 @@
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
   <link rel="preload" href="/static/fonts/newsreader-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/sora-400.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/css/app.css">
-  <script src="/static/js/htmx.min.js" defer></script>
-  <script src="/static/js/app.js" defer></script>
+  <link rel="stylesheet" href="{{ static('css/app.css') }}">
+  <script src="{{ static('js/htmx.min.js') }}" defer></script>
+  <script src="{{ static('js/app.js') }}" defer></script>
 </head>
 <body{% block body_attrs %}{% endblock %}>
 <div class="lamp-glow" aria-hidden="true"></div>

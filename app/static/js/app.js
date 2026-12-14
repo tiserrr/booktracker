@@ -30,6 +30,13 @@ document.addEventListener("click", (e) => {
   form.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 });
 
+// Add book: "Want to read" sends no start date or page, even if some were typed before switching.
+document.addEventListener("change", (e) => {
+  if (e.target.name !== "shelf") return;
+  const off = e.target.value !== "reading";
+  e.target.form.querySelectorAll(".start-fields input").forEach((i) => (i.disabled = off));
+});
+
 // Forms marked data-once disable their buttons after submitting, so a double tap saves once.
 document.addEventListener("submit", (e) => {
   const form = e.target;

@@ -57,47 +57,108 @@ def _today(db, user):
     return user_today(get_prefs(db, user))
 
 
-def test_add_book_already_started(auth_client, db, user):
+BOOK = {"kind": "fiction", "format": "paper", "total_pages": "300"}
+
+
+def _add(auth_client, title, **fields):
+    return auth_client.post("/books/new", data={"title": title, **BOOK, **fields}, follow_redirects=False)
+
+
+def _read(db, title):
+    book = db.query(models.Book).filter_by(title=title).one()
+    return db.query(models.Read).filter_by(book_id=book.id).one_or_none()
+
+
+def test_add_book_want_to_read(auth_client, db, user):
+    assert _add(auth_client, "Later", shelf="want").status_code == 303
+    assert _read(db, "Later") is None
+
+
+def test_add_book_reading_now_starts_today(auth_client, db, user):
+    assert _add(auth_client, "Now", shelf="reading", started_on="", current="").status_code == 303
+    read = _read(db, "Now")
+    assert read.status == "reading" and read.started_on == _today(db, user) and _sessions(db, read) == []
+
+
+def test_add_book_reading_with_date_and_page_backfills(auth_client, db, user):
     start = _today(db, user) - timedelta(days=5)
-    r = auth_client.post("/books/new", data={
-        "title": "Mid", "kind": "fiction", "format": "paper", "total_pages": "300",
-        "already_started": "1", "started_on": start.isoformat(), "current": "150"}, follow_redirects=False)
-    assert r.status_code == 303
-    book = db.query(models.Book).filter_by(title="Mid").one()
-    read = db.query(models.Read).filter_by(book_id=book.id).one()
+    assert _add(auth_client, "Mid", shelf="reading", started_on=start.isoformat(), current="150").status_code == 303
+    read = _read(db, "Mid")
     assert read.started_on == start
     assert [s.progress_end for s in _sessions(db, read)] == [30, 60, 90, 120, 150]
 
 
-def test_add_book_bad_backfill_creates_nothing(auth_client, db, user):
+def test_filled_fields_start_the_book_even_without_choice(auth_client, db, user):
+    start = _today(db, user) - timedelta(days=2)
+    assert _add(auth_client, "Filled", started_on=start.isoformat(), current="40").status_code == 303
+    assert [s.progress_end for s in _sessions(db, _read(db, "Filled"))] == [20, 40]
+    assert _add(auth_client, "Filled want", shelf="want", current="12").status_code == 303
+    read = _read(db, "Filled want")
+    assert read.started_on == _today(db, user) and [s.progress_end for s in _sessions(db, read)] == [12]
+
+
+def test_old_page_checkbox_still_works(auth_client, db, user):
+    start = _today(db, user) - timedelta(days=5)
+    assert _add(auth_client, "Old page", already_started="1", started_on=start.isoformat(),
+                current="150").status_code == 303
+    assert len(_sessions(db, _read(db, "Old page"))) == 5
+
+
+def test_add_book_needs_a_shelf_choice(auth_client, db, user):
+    r = _add(auth_client, "Undecided")
+    assert r.status_code == 422 and "Choose Want to read or Reading now" in r.text
+    assert db.query(models.Book).filter_by(title="Undecided").count() == 0
+
+
+def test_add_book_bad_start_creates_nothing(auth_client, db, user):
     future = _today(db, user) + timedelta(days=2)
-    r = auth_client.post("/books/new", data={
-        "title": "Nope", "kind": "fiction", "format": "paper",
-        "already_started": "1", "started_on": future.isoformat(), "current": "10"})
+    r = _add(auth_client, "Nope", shelf="reading", started_on=future.isoformat(), current="10")
     assert r.status_code == 422 and "future" in r.text
+    r = _add(auth_client, "Nope", shelf="reading", started_on="", current="x")
+    assert r.status_code == 422 and "above 0" in r.text
     assert db.query(models.Book).filter_by(title="Nope").count() == 0
-    r = auth_client.post("/books/new", data={"title": "Nope", "kind": "fiction", "already_started": "1",
-                                             "started_on": "", "current": "x"})
-    assert r.status_code == 422 and db.query(models.Book).filter_by(title="Nope").count() == 0
 
 
-def test_start_form_page_and_post(auth_client, db, user):
+def test_add_form_shows_the_choice(auth_client):
+    html = auth_client.get("/books/new").text
+    assert 'name="shelf" value="want"' in html and 'name="shelf" value="reading"' in html
+    assert "already_started" not in html
+
+
+def test_start_page_empty_fields_start_today(auth_client, db, user):
     b = make_book(db, user, title="Wanted")
     db.commit()
     html = auth_client.get(f"/books/{b.id}/start").text
-    assert "Start today" in html and "already started" in html
+    assert "Started on" in html and "already_started" not in html
+    assert auth_client.post(f"/books/{b.id}/start", data={"started_on": "", "current": ""},
+                            follow_redirects=False).status_code == 303
+    read = db.query(models.Read).filter_by(book_id=b.id).one()
+    assert read.started_on == _today(db, user) and _sessions(db, read) == []
+
+
+def test_start_page_with_date_and_page(auth_client, db, user):
+    b = make_book(db, user, title="Wanted")
+    db.commit()
     start = _today(db, user) - timedelta(days=2)
-    r = auth_client.post(f"/books/{b.id}/start", data={"already_started": "1", "started_on": start.isoformat(),
-                                                       "current": "40"}, follow_redirects=False)
-    assert r.status_code == 303
+    assert auth_client.post(f"/books/{b.id}/start", data={"started_on": start.isoformat(), "current": "40"},
+                            follow_redirects=False).status_code == 303
     read = db.query(models.Read).filter_by(book_id=b.id).one()
     assert [s.progress_end for s in _sessions(db, read)] == [20, 40]
+
+
+def test_start_page_date_only(auth_client, db, user):
+    b = make_book(db, user)
+    db.commit()
+    start = _today(db, user) - timedelta(days=3)
+    auth_client.post(f"/books/{b.id}/start", data={"started_on": start.isoformat(), "current": ""})
+    read = db.query(models.Read).filter_by(book_id=b.id).one()
+    assert read.started_on == start and _sessions(db, read) == []
 
 
 def test_start_form_bad_input_422(auth_client, db, user):
     b = make_book(db, user)
     db.commit()
-    r = auth_client.post(f"/books/{b.id}/start", data={"already_started": "1", "started_on": "", "current": "5"})
+    r = auth_client.post(f"/books/{b.id}/start", data={"started_on": "", "current": "-3"})
     assert r.status_code == 422 and db.query(models.Read).filter_by(book_id=b.id).count() == 0
 
 
@@ -105,7 +166,7 @@ def test_start_when_reading_409(auth_client, db, user):
     b = make_book(db, user)
     make_read(db, user, b)
     db.commit()
-    assert auth_client.post(f"/books/{b.id}/start", data={"already_started": "1", "started_on": "2026-12-01",
+    assert auth_client.post(f"/books/{b.id}/start", data={"started_on": "2026-12-01",
                                                           "current": "5"}).status_code == 409
 
 
