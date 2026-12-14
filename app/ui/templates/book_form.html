@@ -48,8 +48,15 @@
     <div class="field"><label>Publisher <input name="publisher" value="{{ values.publisher or '' }}"></label></div>
   </details>
   {% if not book %}
-  {% set checked = values.already_started %}{% set label = "Where you are now" %}{% set hint = "Page number, or minutes for audiobooks. " %}
-  {% include "partials/already_started.html" %}
+  <fieldset class="shelf-choice">
+    <legend>Where does it go?</legend>
+    <div class="segmented">
+      <label><input type="radio" name="shelf" value="want" {% if values.shelf == "want" %}checked{% endif %}> Want to read</label>
+      <label><input type="radio" name="shelf" value="reading" {% if values.shelf == "reading" %}checked{% endif %}> Reading now</label>
+    </div>
+    {% set label = "Where you are now" %}{% set hint = "Page number, or minutes for audiobooks. " %}
+    {% include "partials/start_fields.html" %}
+  </fieldset>
   {% endif %}
   <button class="btn btn-primary btn-block" type="submit">{{ "Save changes" if book else "Add book" }}</button>
 </form>

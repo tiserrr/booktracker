@@ -4,7 +4,6 @@ from fastapi import FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
-from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -19,6 +18,7 @@ from app.db import make_engine, make_sessionmaker
 from app.domain.openlibrary import default_client
 from app.security import SecurityMiddleware
 from app.ui import routes as ui_routes
+from app.ui.assets import VersionedStatic, static_url
 from app.ui.format import FILTERS
 
 HERE = Path(__file__).parent
@@ -33,6 +33,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.templates = Jinja2Templates(directory=HERE / "ui" / "templates")
     app.state.templates.env.filters.update(FILTERS)
     app.state.templates.env.globals["progress_label"] = FILTERS["progress_label"]
+    app.state.templates.env.globals["static"] = static_url
     app.state.rate_limiter = auth.RateLimiter()
     app.state.ip_login_limiter = auth.RateLimiter(20, 15 * 60)
     app.state.link_limiter = auth.RateLimiter(10, 15 * 60)
@@ -62,7 +63,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def healthz():
         return {"status": "ok"}
 
-    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    app.mount("/static", VersionedStatic(directory=HERE / "static"), name="static")
     app.include_router(auth.router)
     app.include_router(books_api.router, prefix="/api/v1")
     app.include_router(sessions_api.router, prefix="/api/v1")

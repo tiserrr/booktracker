@@ -111,10 +111,11 @@ def backfill_values(current: float, days: int) -> list[float]:
     return [round(current * i / days) for i in range(1, days)] + [current]
 
 
-def check_backfill(started_on: date, current: float, today: date) -> None:
+def check_backfill(started_on: date, current: float | None, today: date) -> None:
+    """current is None when they haven't said where they are: only the date is checked."""
     if started_on > today:
         raise BackfillError("The start date can't be in the future")
-    if not current > 0:
+    if current is not None and not current > 0:
         raise BackfillError("Enter where you are now, above 0")
 
 

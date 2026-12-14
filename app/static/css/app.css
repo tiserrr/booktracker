@@ -234,12 +234,8 @@ legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: 6px;
 .segmented input { width: auto; accent-color: var(--lamp); margin: 0; }
 .segmented label:has(input:checked) { border-color: var(--lamp); background: rgba(240, 180, 76, .10); }
 .segmented label:has(input:focus-visible) { outline: 2px solid var(--lamp); outline-offset: 2px; }
-.already-started .check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: .92rem; cursor: pointer; }
-.already-started .check input { width: auto; accent-color: var(--lamp); margin: 0; }
-.already-started:not(:has(input[name=already_started]:checked)) .already-fields { display: none; }
-.already-started .already-fields { margin-top: 6px; }
-.start-earlier, form:has(input[name=already_started]:checked) .start-today { display: none; }
-form:has(input[name=already_started]:checked) .start-earlier { display: inline; }
+.shelf-choice .start-fields { margin-top: 12px; }
+.shelf-choice:not(:has(input[name=shelf][value=reading]:checked)) .start-fields { display: none; }
 .book-row-start { display: flex; align-items: center; gap: 8px; }
 .book-row-start .book-row { flex: 1; min-width: 0; }
 .book-row-start .btn { min-height: 36px; padding: 0 14px; font-size: .85rem; }

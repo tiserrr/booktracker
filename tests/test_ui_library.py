@@ -48,7 +48,7 @@ def test_library_requires_login(client):
 def test_add_book_manual(auth_client, db):
     r = auth_client.post("/books/new", data={
         "title": "Кобзар", "authors": "Тарас Шевченко", "kind": "fiction", "total_pages": "320",
-        "format": "paper", "series_name": "", "series_number": "", "isbn": "", "cover_url": "",
+        "format": "paper", "series_name": "", "series_number": "", "isbn": "", "cover_url": "", "shelf": "want",
     }, follow_redirects=False)
     assert r.status_code == 303
     book = db.query(models.Book).filter_by(title="Кобзар").one()

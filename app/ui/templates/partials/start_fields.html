@@ -1,0 +1,8 @@
+{# Start date and current progress. Both optional: empty means "starting today". label: what "current" means. #}
+<div class="start-fields">
+  <div class="two">
+    <div class="field"><label>Started on <input type="date" name="started_on" value="{{ values.started_on or '' }}" max="{{ today.isoformat() }}"></label></div>
+    <div class="field"><label>{{ label }} <input name="current" inputmode="decimal" value="{{ values.current or '' }}"></label></div>
+  </div>
+  <p class="muted small">{{ hint or "" }}Leave both empty to start today. With a date and a page, each day until yesterday gets an even share of what you've read.</p>
+</div>

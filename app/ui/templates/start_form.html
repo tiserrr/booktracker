@@ -13,8 +13,7 @@
 </div>
 {% if error %}<div class="alert" role="alert"><p>{{ error }}</p></div>{% endif %}
 <form method="post" action="/books/{{ book.id }}/start" class="stack" data-once>
-  {% set checked = values.already_started %}
-  {% include "partials/already_started.html" %}
-  <button class="btn btn-primary btn-block start-submit" type="submit"><span class="start-today">Start today</span><span class="start-earlier">Start from that date</span></button>
+  {% include "partials/start_fields.html" %}
+  <button class="btn btn-primary btn-block" type="submit">Start reading</button>
 </form>
 {% endblock %}
