@@ -28,6 +28,53 @@ def test_is_match_cases(db, user):
     assert coverfix.is_match(b, _cand("Тіні забутих предків!", "Хтось"))
 
 
+def _book(db, user, title, authors):
+    return make_book(db, user, title, authors)
+
+
+def test_matches_across_scripts_and_spellings(db, user):
+    backman = _book(db, user, "Моя бабуся просить їй вибачити", "Fredrik Backman")
+    assert coverfix.is_match(backman, _cand("Моя бабуся просить їй вибачити", "Фредрік Бакман"))
+    clear = _book(db, user, "Атомні звички. Легкий і перевірений спосіб набути корисних зв...", "James Clear")
+    assert coverfix.is_match(clear, _cand("Атомні звички. Легкий і перевірений спосіб набути корисних звичок", "Джеймс Клір"))
+    kahneman = _book(db, user, "Мислення швидке й повільне", "Daniel Kahneman")
+    assert coverfix.is_match(kahneman, _cand("Мислення, швидке і повільне", "Деніел Канеман"))
+    sanderson = _book(db, user, "Шлях королів (Хроніки Буресвітла #1)", "Brandon Sanderson")
+    assert coverfix.is_match(sanderson, _cand("Шлях королів", "Брендон Сандерсон"))
+    frankl = _book(db, user, "Лікар та душа. Основи логотерапії", "Viktor E. Frankl, Віктор Франкл, Любомир Шерстюк")
+    assert coverfix.is_match(frankl, _cand("Лікар та душа", "Віктор Франкл"))
+
+
+def test_rejects_russian_and_wrong_books(db, user):
+    piranesi = _book(db, user, "Піранезі", "Сюзанна Кларк")
+    assert not coverfix.is_match(piranesi, _cand("Пиранези", "Сюзанна Кларк"))
+    asimov = _book(db, user, "Фундація", "Isaac Asimov")
+    assert not coverfix.is_match(asimov, _cand("Фундація українознавчих студій в Австралії", "Василь Шендеровський"))
+    assert not coverfix.is_match(asimov, _cand("Фундація", "Василь Шендеровський"))
+    yanagihara = _book(db, user, "Маленьке життя", "Hanya Yanagihara")
+    assert not coverfix.is_match(yanagihara, _cand("Маленьке життя", "Oleksandr Zhovna"))
+    assert coverfix.is_match(yanagihara, _cand("Маленьке життя", "Ганья Янаґігара"))
+
+
+def test_google_is_searched_by_title(db, user, tmp_path):
+    seen = []
+
+    def h(req):
+        if req.url.host == "www.googleapis.com":
+            seen.append(req.url.params["q"])
+            return httpx.Response(200, json={"items": [{"id": "g1", "volumeInfo": {
+                "title": "Шлях королів", "authors": ["Брендон Сандерсон"], "imageLinks": {"thumbnail": "x"}}}]})
+        if req.url.host == "openlibrary.org":
+            return httpx.Response(200, json={"docs": []})
+        return httpx.Response(200, headers={"content-type": "image/jpeg"}, content=JPEG)
+
+    b = _book(db, user, "Шлях королів (Хроніки Буресвітла #1)", "Brandon Sanderson")
+    db.commit()
+    rep = coverfix.fix_covers(db, user, tmp_path, httpx.Client(transport=httpx.MockTransport(h)), "KEY", dry_run=False)
+    assert rep.found == 1 and b.cover_path
+    assert seen[0] == 'intitle:"Шлях королів"'
+
+
 def _client():
     def h(req):
         if req.url.host == "openlibrary.org":
