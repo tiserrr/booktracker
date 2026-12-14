@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "partials/cover.html" import cover %}
+{% block title %}Start reading{% endblock %}
+{% block content %}
+<header class="page-head">
+  <a class="back" href="/books/{{ book.id }}">Back to book</a>
+  <h1>Start reading</h1>
+</header>
+<div class="book-row">
+  {{ cover(book) }}
+  <div class="book-row-body"><span class="book-title">{{ book.title }}</span>
+    {% if book.authors %}<span class="muted book-author">{{ book.authors }}</span>{% endif %}</div>
+</div>
+{% if error %}<div class="alert" role="alert"><p>{{ error }}</p></div>{% endif %}
+<form method="post" action="/books/{{ book.id }}/start" class="stack" data-once>
+  {% set checked = values.already_started %}
+  {% include "partials/already_started.html" %}
+  <button class="btn btn-primary btn-block start-submit" type="submit"><span class="start-today">Start today</span><span class="start-earlier">Start from that date</span></button>
+</form>
+{% endblock %}

@@ -26,7 +26,7 @@
 {% if items %}
 <ul class="book-list">
   {% for book, sm in items %}
-  <li>
+  <li{% if sm.shelf == "want" %} class="book-row-start"{% endif %}>
     <a class="book-row" href="/books/{{ book.id }}">
       {{ cover(book) }}
       <div class="book-row-body">
@@ -44,6 +44,7 @@
         {% endif %}
       </div>
     </a>
+    {% if sm.shelf == "want" %}<a class="btn" href="/books/{{ book.id }}/start" aria-label="Start reading {{ book.title }}">Start</a>{% endif %}
   </li>
   {% endfor %}
 </ul>

@@ -1,0 +1,10 @@
+{# "I've already started" fields. Shown when the box is ticked (CSS :has), so no script is needed.
+   label: what "current" means for this book; checked: render ticked (start page, or after an error). #}
+<fieldset class="already-started">
+  <label class="check"><input type="checkbox" name="already_started" value="1"{% if checked %} checked{% endif %}> I've already started this book</label>
+  <div class="two already-fields">
+    <div class="field"><label>Started on <input type="date" name="started_on" value="{{ values.started_on or '' }}" max="{{ today.isoformat() }}"></label></div>
+    <div class="field"><label>{{ label }} <input name="current" inputmode="decimal" value="{{ values.current or '' }}"></label></div>
+  </div>
+  <p class="muted small already-fields">{{ hint or "" }}Each day from the start date until yesterday gets an even share of what you've read.</p>
+</fieldset>

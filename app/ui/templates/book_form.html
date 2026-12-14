@@ -47,6 +47,10 @@
     <div class="field"><label>ISBN <input name="isbn" value="{{ values.isbn or '' }}"></label></div>
     <div class="field"><label>Publisher <input name="publisher" value="{{ values.publisher or '' }}"></label></div>
   </details>
+  {% if not book %}
+  {% set checked = values.already_started %}{% set label = "Where you are now" %}{% set hint = "Page number, or minutes for audiobooks. " %}
+  {% include "partials/already_started.html" %}
+  {% endif %}
   <button class="btn btn-primary btn-block" type="submit">{{ "Save changes" if book else "Add book" }}</button>
 </form>
 

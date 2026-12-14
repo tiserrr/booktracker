@@ -38,7 +38,7 @@
 
   <div class="actions">
     {% if read is none %}
-      <form method="post" action="/books/{{ book.id }}/start"><button class="btn btn-primary">Start reading</button></form>
+      <a class="btn btn-primary" href="/books/{{ book.id }}/start">Start reading</a>
     {% elif read.status in ("reading", "paused") %}
       {% if read.status == "reading" %}<a class="btn btn-primary" href="/record?read={{ read.id }}">{{ "Record" if prefs.retellings_enabled else "Log progress" }}</a>
       <form method="post" action="/reads/{{ read.id }}/pause"><button class="btn">Pause</button></form>

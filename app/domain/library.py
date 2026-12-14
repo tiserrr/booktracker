@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -97,6 +97,41 @@ def start_read(db: Session, user: models.User, book_id: int, started_on: date, u
     book = get_owned(db, models.Book, book_id, user)
     read = models.Read(user_id=user.id, book_id=book.id, status="reading",
                        progress_unit=unit or default_unit(book), started_on=started_on, source="app")
+    db.add(read)
+    db.commit()
+    return read
+
+
+class BackfillError(ValueError):
+    pass
+
+
+def backfill_values(current: float, days: int) -> list[float]:
+    """Running progress for each of `days` days, spread evenly and ending exactly on `current`."""
+    return [round(current * i / days) for i in range(1, days)] + [current]
+
+
+def check_backfill(started_on: date, current: float, today: date) -> None:
+    if started_on > today:
+        raise BackfillError("The start date can't be in the future")
+    if not current > 0:
+        raise BackfillError("Enter where you are now, above 0")
+
+
+def start_read_backfilled(db: Session, user: models.User, book_id: int, started_on: date, current: float,
+                          today: date) -> models.Read:
+    """Start a read that began on `started_on`, logging even progress for each day before today.
+
+    A read started today gets a single session today instead.
+    """
+    check_backfill(started_on, current, today)
+    book = get_owned(db, models.Book, book_id, user)
+    read = models.Read(user_id=user.id, book_id=book.id, status="reading", progress_unit=default_unit(book),
+                       started_on=started_on, source="app")
+    days = (today - started_on).days
+    dates = [started_on + timedelta(days=i) for i in range(days)] or [today]
+    for day, value in zip(dates, backfill_values(current, len(dates))):
+        read.sessions.append(models.ReadingSession(user_id=user.id, date=day, progress_end=value, source="backfill"))
     db.add(read)
     db.commit()
     return read

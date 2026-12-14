@@ -79,6 +79,24 @@ cd /opt/books && sudo -u deploy docker compose --env-file image.env -f compose.y
 
 `create-user` still exists for development and tests.
 
+### Google Books (covers for Ukrainian books)
+
+Book search asks Google Books as well as Open Library, but only with an API key: Google allows no keyless
+requests. Make a key in Google Cloud (enable the Books API, then create an API key restricted to it), and add it
+to the server's `.env` without printing it:
+
+```bash
+sudo -u deploy sh -c 'umask 077; read -r -s -p "Key: " k && printf "BT_GOOGLE_BOOKS_API_KEY=%s\n" "$k" >> /opt/books/.env'
+cd /opt/books && sudo -u deploy docker compose --env-file image.env -f compose.yaml up -d
+```
+
+To find covers for books that have none (try `--dry-run` first: it saves nothing):
+
+```bash
+cd /opt/books && sudo -u deploy docker compose --env-file image.env -f compose.yaml exec web \
+  python -m app.cli fix-covers vitalii --dry-run
+```
+
 ## Checks after a deploy
 
 ```bash

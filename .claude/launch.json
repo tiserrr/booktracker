@@ -8,6 +8,15 @@
       "port": 8765
     },
     {
+      "name": "booktracker-py",
+      "runtimeExecutable": ".venv/bin/python",
+      "runtimeArgs": [
+        "-c",
+        "import os,runpy,sys;os.makedirs('.dev/data',exist_ok=True);os.environ.update(BT_DATABASE_URL='sqlite:///.dev/books.db',BT_SECRET_KEY='dev-only',BT_DATA_DIR='.dev/data',BT_SECURE_COOKIES='false');sys.path.insert(0,'.');runpy.run_path('scripts/dev_seed.py',run_name='__main__');import uvicorn;uvicorn.run('app.main:create_app',factory=True,host='127.0.0.1',port=8765)"
+      ],
+      "port": 8765
+    },
+    {
       "name": "import-review",
       "runtimeExecutable": "./scripts/import_review.sh",
       "runtimeArgs": [],
