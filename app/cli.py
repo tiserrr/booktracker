@@ -146,7 +146,12 @@ def _fix_covers(args) -> int:
             return 1
         rep = fix_covers(db, user, settings.data_dir, client, settings.google_books_api_key, args.dry_run)
     verb = "Would add" if args.dry_run else "Added"
-    print(f"{verb} {rep.found} covers. No clear match for {len(rep.skipped)} books:")
+    print(f"{verb} {rep.found} covers.")
+    if rep.originals:
+        print(f"{len(rep.originals)} of them from the original edition:")
+        for line in rep.originals:
+            print(f"- {line}")
+    print(f"No clear match for {len(rep.skipped)} books:")
     for line in rep.skipped:
         print(f"- {line}")
     return 0
