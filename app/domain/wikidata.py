@@ -12,6 +12,9 @@ from app.domain.titlematch import authors_match, main_title, norm, titles_match
 API_URL = "https://www.wikidata.org/w/api.php"
 AUTHOR = "P50"
 TITLE = "P1476"
+INSTANCE_OF = "P31"
+SERIES = {"Q277759", "Q1667921"}  # book series, novel series: their "cover" is a box set
+MAX_TITLES = 3
 MAX_RETRY_WAIT = 30.0
 
 
@@ -48,6 +51,10 @@ def _values(entity: dict, prop: str) -> list:
             for c in entity.get("claims", {}).get(prop, [])]
 
 
+def _is_series(entity: dict) -> bool:
+    return any(isinstance(v, dict) and v.get("id") in SERIES for v in _values(entity, INSTANCE_OF))
+
+
 def original_works(title: str, authors: str, client: httpx.Client, pause: float = 1.0) -> list[Work]:
     """Works whose Ukrainian name matches `title` and whose author matches `authors` (if given)."""
     search = main_title(title)
@@ -61,7 +68,7 @@ def original_works(title: str, authors: str, client: httpx.Client, pause: float 
         entities = _get(client, {"action": "wbgetentities", "ids": "|".join(f["id"] for f in found),
                                  "props": "labels|claims", "languages": "uk|en"}, pause).get("entities", {})
         works = [e for e in entities.values()
-                 if any(_values(e, AUTHOR)) and titles_match(title, _label(e, "uk"))]
+                 if any(_values(e, AUTHOR)) and not _is_series(e) and titles_match(title, _label(e, "uk"))]
         author_ids = {v["id"] for e in works for v in _values(e, AUTHOR) if isinstance(v, dict) and "id" in v}
         if not author_ids:
             return []
@@ -82,5 +89,5 @@ def original_works(title: str, authors: str, client: httpx.Client, pause: float 
             if t and norm(t) != norm(main_title(title)) and t not in titles:
                 titles.append(t)
         if titles:
-            out.append(Work(titles=titles, author=author))
+            out.append(Work(titles=titles[:MAX_TITLES], author=author))
     return out

@@ -3,8 +3,8 @@ import httpx
 from app.domain import wikidata
 
 
-def _entity(qid, labels, author=None, title=None):
-    claims = {}
+def _entity(qid, labels, author=None, title=None, kind=None):
+    claims = {"P31": [{"mainsnak": {"datavalue": {"value": {"id": kind}}}}]} if kind else {}
     if author:
         claims["P50"] = [{"mainsnak": {"datavalue": {"value": {"id": author}}}}]
     if title:
@@ -16,12 +16,13 @@ ENTITIES = {
     "Q52910": _entity("Q52910", {"en": "The Shadow of the Wind", "uk": "Тінь вітру"}, "Q296752", "La sombra del viento"),
     "Q1": _entity("Q1", {"en": "Shadow of the Wind (film)", "uk": "Тінь вітру"}),  # no author: not a book
     "Q2": _entity("Q2", {"en": "Other novel", "uk": "Тінь вітру"}, "Q9"),  # someone else's book
+    "Q3": _entity("Q3", {"en": "Shadow series", "uk": "Тінь вітру"}, "Q296752", kind="Q277759"),  # a series
     "Q296752": _entity("Q296752", {"en": "Carlos Ruiz Zafón", "uk": "Карлос Руїс Сафон"}),
     "Q9": _entity("Q9", {"en": "Somebody Else", "uk": "Хтось Інший"}),
 }
 
 
-def _client(calls, search_ids=("Q1", "Q52910", "Q2"), first_status=None):
+def _client(calls, search_ids=("Q1", "Q52910", "Q2", "Q3"), first_status=None):
     def h(req):
         p = req.url.params
         calls.append(p["action"])
@@ -64,3 +65,13 @@ def test_retries_once_when_rate_limited():
     calls = []
     works = wikidata.original_works("Тінь вітру", "Сафон", _client(calls, first_status=429), pause=0)
     assert len(works) == 1 and calls[:2] == ["wbsearchentities", "wbsearchentities"]
+
+
+def test_keeps_at_most_three_titles():
+    many = [{"mainsnak": {"datavalue": {"value": {"text": f"T{i}"}}}} for i in range(10)]
+    ENTITIES["Q52910"]["claims"]["P1476"], saved = many, ENTITIES["Q52910"]["claims"]["P1476"]
+    try:
+        works = wikidata.original_works("Тінь вітру", "Сафон", _client([]), pause=0)
+    finally:
+        ENTITIES["Q52910"]["claims"]["P1476"] = saved
+    assert works[0].titles == ["The Shadow of the Wind", "T0", "T1"]
