@@ -1,4 +1,5 @@
 import httpx
+import pytest
 
 from app.domain import coverfix
 from app.domain.openlibrary import BookCandidate
@@ -9,6 +10,12 @@ def make_book(db, user, title, authors):
     b = _make(db, user, title=title)
     b.authors = authors
     return b
+
+@pytest.fixture(autouse=True)
+def no_wikidata(monkeypatch):
+    """Tests that want the original-edition step patch it themselves."""
+    monkeypatch.setattr(coverfix, "original_works", lambda *a: [])
+
 
 JPEG = b"\xff\xd8\xff\xe0" + b"0" * 5000
 
@@ -113,3 +120,37 @@ def test_dry_run_saves_nothing(db, user, tmp_path):
     rep = coverfix.fix_covers(db, user, tmp_path, _client(), None, dry_run=True)
     db.refresh(b)
     assert rep.found == 1 and b.cover_path is None and not (tmp_path / "covers").exists()
+
+
+def test_falls_back_to_original_edition(db, user, tmp_path, monkeypatch):
+    from app.domain import wikidata
+    searched = []
+
+    def h(req):
+        if req.url.host == "openlibrary.org":
+            q = req.url.params.get("q", "")
+            searched.append(q)
+            if "Shadow of the Wind" in q:
+                return httpx.Response(200, json={"docs": [
+                    {"title": "The Shadow of the Wind", "author_name": ["Carlos Ruiz Zafón"], "cover_i": 7}]})
+            return httpx.Response(200, json={"docs": []})
+        if req.url.host == "www.googleapis.com":
+            return httpx.Response(200, json={})
+        return httpx.Response(200, headers={"content-type": "image/jpeg"}, content=JPEG)
+
+    monkeypatch.setattr(coverfix, "original_works", lambda title, authors, client: [
+        wikidata.Work(titles=["The Shadow of the Wind", "La sombra del viento"], author="Carlos Ruiz Zafón")])
+    b = _book(db, user, "Тінь вітру", "Карлос Руїс Сафон")
+    db.commit()
+    rep = coverfix.fix_covers(db, user, tmp_path, httpx.Client(transport=httpx.MockTransport(h)), "KEY", dry_run=False)
+    assert rep.found == 1 and b.cover_path
+    assert rep.originals == ["Тінь вітру → The Shadow of the Wind"]
+    assert "The Shadow of the Wind Carlos Ruiz Zafón" in searched
+
+
+def test_original_edition_not_tried_when_direct_match(db, user, tmp_path, monkeypatch):
+    monkeypatch.setattr(coverfix, "original_works", lambda *a: (_ for _ in ()).throw(AssertionError("called")))
+    make_book(db, user, title="Dune", authors="Frank Herbert")
+    db.commit()
+    rep = coverfix.fix_covers(db, user, tmp_path, _client(), None, dry_run=True)
+    assert rep.found == 1 and rep.originals == []
