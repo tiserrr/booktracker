@@ -8,12 +8,12 @@ from sqlalchemy.orm import Session
 from app import models
 from app.auth import current_user
 from app.db import get_db
-from app.domain import library, openlibrary
+from app.domain import booksearch, googlebooks, library, openlibrary
 from app.domain.library import Action, BookIn, Unit
 from app.domain.ownership import NotFound, get_owned
 
 router = APIRouter()
-COVER_HOSTS = {"covers.openlibrary.org"}
+COVER_HOSTS = {"covers.openlibrary.org", "books.google.com"}
 
 
 def book_out(b: models.Book) -> dict:
@@ -72,8 +72,9 @@ def create_book(data: BookIn, request: Request, user: models.User = Depends(curr
 def attach_cover(request: Request, db: Session, user: models.User, book: models.Book, url: str | None) -> None:
     if not url or httpx.URL(url).scheme != "https" or httpx.URL(url).host not in COVER_HOSTS:
         return
+    min_bytes = googlebooks.MIN_COVER_BYTES if httpx.URL(url).host == "books.google.com" else 0
     with request.app.state.http_client_factory() as client:
-        rel = openlibrary.download_cover(url, request.app.state.settings.data_dir, user.id, client)
+        rel = openlibrary.download_cover(url, request.app.state.settings.data_dir, user.id, client, min_bytes)
     if rel:
         book.cover_path = rel
         db.commit()
@@ -84,7 +85,7 @@ def lookup(q: str, request: Request, user: models.User = Depends(current_user)):
     if not q.strip():
         return []
     with request.app.state.http_client_factory() as client:
-        return [c.__dict__ for c in openlibrary.search_openlibrary(q, client)]
+        return [c.__dict__ for c in booksearch.search_all(q, client, request.app.state.settings.google_books_api_key)]
 
 
 @router.get("/books/{book_id}")

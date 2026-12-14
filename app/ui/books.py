@@ -12,7 +12,7 @@ from app import models
 from app.api.books import attach_cover
 from app.auth import current_user
 from app.db import get_db
-from app.domain import library, openlibrary, sessions
+from app.domain import booksearch, library, sessions
 from app.domain.library import BookIn, InvalidTransition
 from app.domain.ownership import NotFound, get_owned
 from app.domain.preferences import get_prefs, user_today
@@ -105,6 +105,30 @@ def _book_values(b: models.Book) -> dict:
     }
 
 
+CURRENT_LABEL = {"pages": "Current page", "percent": "Percent read", "minutes": "Minutes listened"}
+
+
+def _backfill_from_form(form, today: date) -> tuple[tuple[date, float] | None, dict, str | None]:
+    """The "already started" fields: (start date, where they are now), the raw values, and an error if any."""
+    values = {"already_started": form.get("already_started") == "1",
+              "started_on": (form.get("started_on") or "").strip(), "current": (form.get("current") or "").strip()}
+    if not values["already_started"]:
+        return None, values, None
+    try:
+        started_on = date.fromisoformat(values["started_on"])
+    except ValueError:
+        return None, values, "Choose the date you started reading"
+    try:
+        current = _num_or_none(values["current"])
+    except ValueError:
+        current = None
+    try:
+        library.check_backfill(started_on, current or 0, today)
+    except library.BackfillError as e:
+        return None, values, str(e)
+    return (started_on, current), values, None
+
+
 @router.get("/books/new", response_class=HTMLResponse)
 def new_book_form(request: Request, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     return render(request, db, user, "book_form.html", "library", book=None,
@@ -113,12 +137,20 @@ def new_book_form(request: Request, user: models.User = Depends(current_user), d
 
 @router.post("/books/new")
 async def create_book(request: Request, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    data, values, errors = _form_to_book(await request.form())
-    if data is None:
+    form = await request.form()
+    today = user_today(get_prefs(db, user))
+    data, values, errors = _form_to_book(form)
+    backfill, started_values, error = _backfill_from_form(form, today)
+    values |= started_values
+    if error:
+        errors.append(error)
+    if data is None or errors:
         return render(request, db, user, "book_form.html", "library", status_code=422, book=None,
                       values=values, errors=errors)
     book = library.create_book(db, user, data)
     attach_cover(request, db, user, book, data.cover_url)
+    if backfill:
+        library.start_read_backfilled(db, user, book.id, backfill[0], backfill[1], today)
     return _redirect(f"/books/{book.id}")
 
 
@@ -128,7 +160,7 @@ def lookup(request: Request, q: str = "", user: models.User = Depends(current_us
     results = []
     if len(q.strip()) >= 2:
         with request.app.state.http_client_factory() as client:
-            results = openlibrary.search_openlibrary(q.strip(), client)
+            results = booksearch.search_all(q.strip(), client, request.app.state.settings.google_books_api_key)
     return request.app.state.templates.TemplateResponse(request, "partials/lookup_results.html",
                                                         {"results": results, "q": q.strip()})
 
@@ -186,13 +218,33 @@ def book_page(book_id: int, request: Request, saved: int = 0, notice: list[str] 
                   notices=[n[:200] for n in notice[:3]])
 
 
+def _start_page(request, db, user, book, values, error=None, status_code=200):
+    return render(request, db, user, "start_form.html", "library", status_code=status_code, book=book,
+                  values=values, error=error, label=CURRENT_LABEL[library.default_unit(book)])
+
+
+@router.get("/books/{book_id}/start", response_class=HTMLResponse)
+def start_form(book_id: int, request: Request, user: models.User = Depends(current_user),
+               db: Session = Depends(get_db)):
+    book = _owned(db, models.Book, book_id, user)
+    return _start_page(request, db, user, book, {})
+
+
 @router.post("/books/{book_id}/start")
-def start_reading(book_id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+async def start_reading(book_id: int, request: Request, user: models.User = Depends(current_user),
+                        db: Session = Depends(get_db)):
     book = _owned(db, models.Book, book_id, user)
     current = library.latest_read(book)
     if current is not None and current.status in ("reading", "paused"):
         raise HTTPException(409, "This book is already being read")
-    library.start_read(db, user, book.id, user_today(get_prefs(db, user)))
+    today = user_today(get_prefs(db, user))
+    backfill, values, error = _backfill_from_form(await request.form(), today)
+    if error:
+        return _start_page(request, db, user, book, values, error, status_code=422)
+    if backfill:
+        library.start_read_backfilled(db, user, book.id, backfill[0], backfill[1], today)
+    else:
+        library.start_read(db, user, book.id, today)
     return _redirect(f"/books/{book.id}")
 
 

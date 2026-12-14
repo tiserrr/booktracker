@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 from tests.conftest import PASSWORD
 
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-       "img-src 'self' data: https://covers.openlibrary.org; font-src 'self'; connect-src 'self'; "
+       "img-src 'self' data: https://covers.openlibrary.org https://books.google.com; font-src 'self'; connect-src 'self'; "
        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
 
 

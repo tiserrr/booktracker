@@ -8,7 +8,7 @@
 
 {% if not book %}
 <section class="panel lookup">
-  <label for="lookup-q">Find it on Open Library</label>
+  <label for="lookup-q">Find it on Open Library or Google Books</label>
   <input id="lookup-q" type="search" name="q" placeholder="Title or ISBN" autocomplete="off"
          hx-get="/books/lookup" hx-trigger="input changed delay:500ms, search" hx-target="#lookup-results"
          hx-indicator="#lookup-results">
@@ -47,6 +47,10 @@
     <div class="field"><label>ISBN <input name="isbn" value="{{ values.isbn or '' }}"></label></div>
     <div class="field"><label>Publisher <input name="publisher" value="{{ values.publisher or '' }}"></label></div>
   </details>
+  {% if not book %}
+  {% set checked = values.already_started %}{% set label = "Where you are now" %}{% set hint = "Page number, or minutes for audiobooks. " %}
+  {% include "partials/already_started.html" %}
+  {% endif %}
   <button class="btn btn-primary btn-block" type="submit">{{ "Save changes" if book else "Add book" }}</button>
 </form>
 

@@ -180,7 +180,8 @@ def goal_progress(d: StatsData, year: int, today: date) -> GoalProgress:
 # --- 4. streak ----------------------------------------------------------------
 
 def _app_days(d: StatsData) -> set[date]:
-    return {s.date for _, s in d.all_sessions() if s.source == "app"}
+    """Days logged in the app, including days backfilled when a book was added mid-read (not imported ones)."""
+    return {s.date for _, s in d.all_sessions() if s.source in ("app", "backfill")}
 
 
 def reading_days(d: StatsData, start: date, end: date) -> set[date]:

@@ -2,7 +2,7 @@
 <ul class="lookup-list">
   {% for c in results %}
   <li class="lookup-item">
-    {% if c.cover_url %}<img class="cover cover-sm" src="{{ c.cover_url | replace("-L.jpg", "-M.jpg") }}" alt="" loading="lazy">{% else %}<div class="cover cover-sm spine spine-fiction" aria-hidden="true"></div>{% endif %}
+    {% if c.cover_url %}<img class="cover cover-sm" src="{{ c.cover_url | replace("-L.jpg", "-M.jpg") | replace("fife=w600", "fife=w200") }}" alt="" loading="lazy">{% else %}<div class="cover cover-sm spine spine-fiction" aria-hidden="true"></div>{% endif %}
     <div class="lookup-body">
       <span class="book-title">{{ c.title }}</span>
       <span class="muted small">{{ c.authors }}{% if c.total_pages %} · {{ c.total_pages }} pages{% endif %}{% if c.publisher %} · {{ c.publisher }}{% endif %}</span>
