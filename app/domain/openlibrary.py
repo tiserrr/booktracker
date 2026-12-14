@@ -55,8 +55,11 @@ def search_openlibrary(q: str, client: httpx.Client) -> list[BookCandidate]:
     return out
 
 
-def download_cover(url: str, data_dir: Path, user_id: int, client: httpx.Client) -> str | None:
-    """Save the cover under data_dir/covers/<user_id>/ and return its path relative to data_dir."""
+def download_cover(url: str, data_dir: Path, user_id: int, client: httpx.Client, min_bytes: int = 0) -> str | None:
+    """Save the cover under data_dir/covers/<user_id>/ and return its path relative to data_dir.
+
+    Images smaller than min_bytes are treated as a source's "no cover" placeholder and skipped.
+    """
     try:
         with client.stream("GET", url) as resp:
             if resp.status_code != 200:
@@ -70,6 +73,8 @@ def download_cover(url: str, data_dir: Path, user_id: int, client: httpx.Client)
                 if len(body) > MAX_COVER_BYTES:
                     return None
     except httpx.HTTPError:
+        return None
+    if len(body) < min_bytes:
         return None
     rel = f"covers/{user_id}/{uuid.uuid4().hex}{ext}"
     dest = data_dir / rel

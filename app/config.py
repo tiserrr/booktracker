@@ -11,3 +11,4 @@ class Settings(BaseSettings):
     data_dir: Path = Path("/data")
     secure_cookies: bool = True
     voice_enabled: bool = False
+    google_books_api_key: str | None = None

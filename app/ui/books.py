@@ -12,7 +12,7 @@ from app import models
 from app.api.books import attach_cover
 from app.auth import current_user
 from app.db import get_db
-from app.domain import library, openlibrary, sessions
+from app.domain import booksearch, library, sessions
 from app.domain.library import BookIn, InvalidTransition
 from app.domain.ownership import NotFound, get_owned
 from app.domain.preferences import get_prefs, user_today
@@ -128,7 +128,7 @@ def lookup(request: Request, q: str = "", user: models.User = Depends(current_us
     results = []
     if len(q.strip()) >= 2:
         with request.app.state.http_client_factory() as client:
-            results = openlibrary.search_openlibrary(q.strip(), client)
+            results = booksearch.search_all(q.strip(), client, request.app.state.settings.google_books_api_key)
     return request.app.state.templates.TemplateResponse(request, "partials/lookup_results.html",
                                                         {"results": results, "q": q.strip()})
 

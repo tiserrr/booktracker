@@ -84,8 +84,8 @@ def test_delete_book(auth_client, db, user):
 
 
 def test_lookup_partial(auth_client, app, monkeypatch):
-    from app.domain import openlibrary
-    monkeypatch.setattr(openlibrary, "search_openlibrary", lambda q, client: [
+    from app.domain import booksearch, openlibrary
+    monkeypatch.setattr(booksearch, "search_openlibrary", lambda q, client: [
         openlibrary.BookCandidate("Dune", "Frank Herbert", 412, "9780441013593",
                                   "https://covers.openlibrary.org/b/id/1-M.jpg", "Ace")])
     html = auth_client.get("/books/lookup?q=dune").text
