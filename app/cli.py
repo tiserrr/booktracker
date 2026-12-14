@@ -133,6 +133,25 @@ def _import_finalize(args) -> int:
     return 0
 
 
+def _fix_covers(args) -> int:
+    from app.domain.coverfix import fix_covers
+    from app.domain.openlibrary import default_client
+    settings = Settings()
+    if not settings.google_books_api_key:
+        print("BT_GOOGLE_BOOKS_API_KEY is not set: searching Open Library only.", file=sys.stderr)
+    with make_sessionmaker(make_engine(settings.database_url))() as db, default_client() as client:
+        user = _user(db, args.username)
+        if user is None:
+            print(f"No user {args.username}.", file=sys.stderr)
+            return 1
+        rep = fix_covers(db, user, settings.data_dir, client, settings.google_books_api_key, args.dry_run)
+    verb = "Would add" if args.dry_run else "Added"
+    print(f"{verb} {rep.found} covers. No clear match for {len(rep.skipped)} books:")
+    for line in rep.skipped:
+        print(f"- {line}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -161,6 +180,10 @@ def main(argv: list[str] | None = None) -> int:
     fi = sub.add_parser("import-finalize", help="Mark USERNAME's import as final")
     fi.add_argument("username")
     fi.set_defaults(func=_import_finalize)
+    fc = sub.add_parser("fix-covers", help="Find covers for USERNAME's books that have none")
+    fc.add_argument("username")
+    fc.add_argument("--dry-run", action="store_true", help="report what would be found, save nothing")
+    fc.set_defaults(func=_fix_covers)
     args = parser.parse_args(argv)
     return args.func(args)
 
