@@ -14,9 +14,10 @@ from app.db import get_db
 from app.domain import sessions
 from app.domain import timer as timer_domain
 from app.domain.ownership import NotFound
-from app.domain.preferences import PrefsIn, get_prefs, update_prefs
+from app.domain.preferences import PrefsIn, get_prefs, update_prefs, user_today
 from app.domain.sessions import SessionIn
 from app.ui.render import render, timer_state
+from app.ui.when import WhenError, parse_when
 
 router = APIRouter()
 
@@ -77,9 +78,12 @@ async def save(request: Request, user: models.User = Depends(current_user), db: 
     prefs = get_prefs(db, user)
     form = await request.form()
     values = {k: form.get(k) or "" for k in ("progress_end", "progress_h", "progress_m", "retelling_text",
-                                             "duration_minutes")}
+                                             "duration_minutes", "when", "on")}
+    read_id = None
     try:
         read_id = int(form.get("read_id") or 0)
+        today = user_today(prefs)
+        day = parse_when(form, today)
         if form.get("progress_h") or form.get("progress_m"):
             progress = (_float(form.get("progress_h")) or 0) * 60 + (_float(form.get("progress_m")) or 0)
         else:
@@ -88,12 +92,14 @@ async def save(request: Request, user: models.User = Depends(current_user), db: 
         duration = round(minutes * 60) if minutes is not None and prefs.track_reading_time else None
         # Saving straight from the form while this book's timer runs: use the timer's time and stop it.
         running = timer_domain.get_timer(db, user) if prefs.track_reading_time and minutes is None else None
-        if running is not None and running.read_id == read_id:
+        # A log for another day leaves the timer alone, unless that's the day the timer was started.
+        if (running is not None and running.read_id == read_id
+                and day in (today, timer_state(db, user, prefs)["started_on"])):
             duration = timer_domain.elapsed_seconds(running, timer_domain._now()) or None
         else:
             running = None
         data = SessionIn(
-            read_id=read_id, progress_end=progress,
+            read_id=read_id, date=day, progress_end=progress,
             duration_seconds=duration,
             retelling_text=form.get("retelling_text") if prefs.retellings_enabled else None,
             retelling_source="typed",
@@ -103,7 +109,7 @@ async def save(request: Request, user: models.User = Depends(current_user), db: 
             timer_domain.discard_timer(db, user)
     except NotFound:
         raise HTTPException(404, "Not found")
-    except sessions.EmptySession as e:
+    except (sessions.EmptySession, WhenError) as e:
         return _page(request, db, user, selected_id=read_id, values=values, error=str(e), status_code=422)
     except (ValueError, ValidationError):
         return _page(request, db, user, selected_id=read_id or None, values=values,

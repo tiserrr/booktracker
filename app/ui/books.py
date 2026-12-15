@@ -12,13 +12,14 @@ from app import models
 from app.api.books import attach_cover
 from app.auth import current_user
 from app.db import get_db
-from app.domain import booksearch, library, sessions
+from app.domain import booksearch, finish, library, sessions
 from app.domain.library import BookIn, InvalidTransition
 from app.domain.ownership import NotFound, get_owned
 from app.domain.preferences import get_prefs, user_today
 from app.domain.progress import ordered, pace_and_eta, progress_fraction
 from app.domain.sessions import SessionIn
 from app.ui.render import render
+from app.ui.when import WhenError, parse_when
 
 router = APIRouter()
 
@@ -105,6 +106,7 @@ def _book_values(b: models.Book) -> dict:
     }
 
 
+LAST_LABEL = {"pages": "Last page", "percent": "Finished at, %", "minutes": "Total length, minutes"}
 CURRENT_LABEL = {"pages": "Current page", "percent": "Percent read", "minutes": "Minutes listened"}
 
 
@@ -224,17 +226,28 @@ def _session_rows(read: models.Read) -> list[dict]:
     return list(reversed(rows))
 
 
-@router.get("/books/{book_id}", response_class=HTMLResponse)
-def book_page(book_id: int, request: Request, saved: int = 0, notice: list[str] = Query([]),
-              user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    book = _owned(db, models.Book, book_id, user)
+def _book_page(request, db, user, book, *, saved=False, notices=(), values=None, error=None, status_code=200):
+    """values and error: a Finish or Change date form to show again."""
     today = user_today(get_prefs(db, user))
     reads = sorted(book.reads, key=lambda r: (r.started_on or date.min, r.created_at, r.id), reverse=True)
     notes = db.scalars(select(models.Note).where(models.Note.book_id == book.id, models.Note.user_id == user.id)
                        .order_by(models.Note.date.desc(), models.Note.id.desc())).all()
-    return render(request, db, user, "book.html", "library", book=book, summary=read_summary(book, today),
-                  reads=[(r, _session_rows(r)) for r in reads], notes=notes, saved=bool(saved),
-                  notices=[n[:200] for n in notice[:3]])
+    summary = read_summary(book, today)
+    read = summary["read"]
+    if values is None and read is not None and read.status == "finished" and read.finished_on:
+        values = {"when": "other", "on": read.finished_on.isoformat()}  # Change starts from the current date
+    return render(request, db, user, "book.html", "library", status_code=status_code, book=book, summary=summary,
+                  reads=[(r, _session_rows(r)) for r in reads], notes=notes, saved=saved,
+                  notices=notices, values=values or {}, error=error,
+                  ask_last=read is not None and finish.needs_last(read),
+                  last_label=LAST_LABEL[read.progress_unit] if read else "")
+
+
+@router.get("/books/{book_id}", response_class=HTMLResponse)
+def book_page(book_id: int, request: Request, saved: int = 0, notice: list[str] = Query([]),
+              user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    book = _owned(db, models.Book, book_id, user)
+    return _book_page(request, db, user, book, saved=bool(saved), notices=[n[:200] for n in notice[:3]])
 
 
 def _start_page(request, db, user, book, values, error=None, status_code=200):
@@ -264,21 +277,60 @@ async def start_reading(book_id: int, request: Request, user: models.User = Depe
     return _redirect(f"/books/{book.id}")
 
 
-@router.post("/reads/{read_id}/{action}")
-async def change_status(read_id: int, action: str, request: Request, user: models.User = Depends(current_user),
-                        db: Session = Depends(get_db)):
-    if action not in ("pause", "resume", "finish", "abandon"):
-        raise HTTPException(404, "Not found")
+def _last_from_form(form) -> float | None:
+    try:
+        last = _num_or_none(form.get("last"))
+    except ValueError:
+        last = 0
+    if last is not None and not 0 < last <= 1_000_000:
+        raise finish.FinishError("Enter where the book ends as a number above 0")
+    return last
+
+
+@router.post("/reads/{read_id}/finish")
+async def finish_reading(read_id: int, request: Request, user: models.User = Depends(current_user),
+                         db: Session = Depends(get_db)):
     read = _owned(db, models.Read, read_id, user)
     form = await request.form()
-    rating = None
-    if action == "finish" and (form.get("rating") or "").strip():
-        try:
-            rating = library.valid_rating(float(form["rating"]))
-        except ValueError:
-            raise HTTPException(422, "Rating must be 0.5 to 5 in half steps")
+    values = {k: (form.get(k) or "").strip() for k in ("when", "on", "last", "rating")}
+    today = user_today(get_prefs(db, user))
     try:
-        library.change_read_status(db, user, read.id, action, user_today(get_prefs(db, user)), rating)
+        rating = library.valid_rating(float(values["rating"])) if values["rating"] else None
+    except ValueError:
+        raise HTTPException(422, "Rating must be 0.5 to 5 in half steps")
+    try:
+        finish.finish_read(db, user, read.id, parse_when(form, today), today, rating, _last_from_form(form))
+    except InvalidTransition as e:
+        raise HTTPException(409, str(e))
+    except (WhenError, finish.FinishError) as e:
+        return _book_page(request, db, user, read.book, values=values, error=str(e), status_code=422)
+    return _redirect(f"/books/{read.book_id}")
+
+
+@router.post("/reads/{read_id}/finish-date")
+async def change_finish_date(read_id: int, request: Request, user: models.User = Depends(current_user),
+                             db: Session = Depends(get_db)):
+    read = _owned(db, models.Read, read_id, user)
+    form = await request.form()
+    values = {k: (form.get(k) or "").strip() for k in ("when", "on", "last")}
+    today = user_today(get_prefs(db, user))
+    try:
+        finish.change_finish_date(db, user, read.id, parse_when(form, today), today, _last_from_form(form))
+    except InvalidTransition as e:
+        raise HTTPException(409, str(e))
+    except (WhenError, finish.FinishError) as e:
+        return _book_page(request, db, user, read.book, values=values, error=str(e), status_code=422)
+    return _redirect(f"/books/{read.book_id}")
+
+
+@router.post("/reads/{read_id}/{action}")
+def change_status(read_id: int, action: str, user: models.User = Depends(current_user),
+                  db: Session = Depends(get_db)):
+    if action not in ("pause", "resume", "abandon"):
+        raise HTTPException(404, "Not found")
+    read = _owned(db, models.Read, read_id, user)
+    try:
+        library.change_read_status(db, user, read.id, action, user_today(get_prefs(db, user)))
     except InvalidTransition as e:
         raise HTTPException(409, str(e))
     return _redirect(f"/books/{read.book_id}")

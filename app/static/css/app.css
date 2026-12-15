@@ -239,6 +239,15 @@ legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: 6px;
 .book-row-start { display: flex; align-items: center; gap: 8px; }
 .book-row-start .book-row { flex: 1; min-width: 0; }
 .book-row-start .btn { min-height: 36px; padding: 0 14px; font-size: .85rem; }
+.when { margin: 14px 0; }
+.when .segmented { gap: 6px; }
+.when .segmented label { flex: 1 0 auto; padding: 0 10px; gap: 6px; }
+.when-date { display: block; margin-top: 12px; }
+.when:not(:has(input[value=other]:checked)) .when-date { display: none; }
+.finish-form .field, .change-date .field { margin-top: 14px; }
+.change-date { margin-top: 8px; }
+.change-date > summary { display: inline-block; list-style: none; cursor: pointer; color: var(--muted); font-size: .88rem; padding: 6px 0; text-decoration: underline; text-underline-offset: 3px; }
+.change-date > summary::-webkit-details-marker { display: none; }
 .more summary { cursor: pointer; color: var(--muted); font-size: .88rem; padding: 6px 0; }
 .more[open] summary { margin-bottom: 10px; }
 

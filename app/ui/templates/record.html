@@ -83,6 +83,8 @@
     {% endif %}
   </div>
 
+  {% include "partials/when_field.html" %}
+
   <div class="record-actions">
     <button class="btn btn-primary btn-block" type="submit">{{ "Save retelling" if retell else "Save progress" }}</button>
   </div>
