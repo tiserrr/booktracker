@@ -27,19 +27,19 @@ parser for the "When" choice. No schema change.
 `record.html`, `app.css`; test `tests/test_backdating.py`.
 **Produces:** `parse_when(form, today: date) -> date` raising `WhenError(ValueError)`; form fields `when`
 (`today|yesterday|other`) and `on` (ISO date).
-- [ ] Tests: yesterday, another date, missing `when`, future and empty dates (422, nothing saved), timer rule
-- [ ] Run, see them fail; implement; run, see them pass; commit
+- [x] Tests: yesterday, another date, missing `when`, future and empty dates (422, nothing saved), timer rule
+- [x] Run, see them fail; implement; run, see them pass; commit
 
 ### Task 2: Finish rules
 **Files:** create `app/domain/finish.py`; modify `app/api/books.py`; test `tests/test_backdating.py`.
 **Produces:** `finish_read(db, user, read_id, on, today, rating=None, last=None) -> Read`,
 `change_finish_date(db, user, read_id, on, today, last=None) -> Read`, `needs_last(read) -> bool`,
 `FinishError(ValueError)`.
-- [ ] Tests: each rule in spec goals 2-5 and the builder's calls
-- [ ] Run, see them fail; implement; run, see them pass; commit
+- [x] Tests: each rule in spec goals 2-5 and the builder's calls
+- [x] Run, see them fail; implement; run, see them pass; commit
 
 ### Task 3: Finish and Change on the book page
 **Files:** modify `app/ui/books.py`, `book.html`, `app.css`; test `tests/test_backdating.py`.
 **Consumes:** Tasks 1 and 2. Route `POST /reads/{read_id}/finish-date`, declared before `/reads/{read_id}/{action}`.
-- [ ] Tests: finish yesterday, errors re-render the page as 422 with the form open, last-page field, Change
-- [ ] Run, see them fail; implement; run the whole suite; check both screens in the browser; commit
+- [x] Tests: finish yesterday, errors re-render the page as 422 with the form open, last-page field, Change
+- [x] Run, see them fail; implement; run the whole suite; check both screens in the browser; commit

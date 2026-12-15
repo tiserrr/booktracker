@@ -1,0 +1,11 @@
+{# When it happened. values: the submitted when/on, if the form is shown again. #}
+{% set when = values.when or "today" %}
+<fieldset class="when">
+  <legend>When</legend>
+  <div class="segmented">
+    {% for v, text in [("today", "Today"), ("yesterday", "Yesterday"), ("other", "Another date")] %}
+    <label><input type="radio" name="when" value="{{ v }}"{% if when == v %} checked{% endif %}> {{ text }}</label>
+    {% endfor %}
+  </div>
+  <label class="when-date">Date <input type="date" name="on" value="{{ values.on or '' }}" max="{{ today.isoformat() }}"></label>
+</fieldset>

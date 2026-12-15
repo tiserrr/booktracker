@@ -8,9 +8,10 @@ from sqlalchemy.orm import Session
 from app import models
 from app.auth import current_user
 from app.db import get_db
-from app.domain import booksearch, googlebooks, library, openlibrary
+from app.domain import booksearch, finish, googlebooks, library, openlibrary
 from app.domain.library import Action, BookIn, Unit
 from app.domain.ownership import NotFound, get_owned
+from app.domain.preferences import get_prefs, user_today
 
 router = APIRouter()
 COVER_HOSTS = {"covers.openlibrary.org", "books.google.com"}
@@ -120,8 +121,13 @@ def start_read(book_id: int, data: ReadIn, user: models.User = Depends(current_u
 def change_status(read_id: int, action: Action, data: StatusIn, user: models.User = Depends(current_user),
                   db: Session = Depends(get_db)):
     try:
+        if action == "finish":
+            return read_out(finish.finish_read(db, user, read_id, data.on, user_today(get_prefs(db, user)),
+                                               data.rating))
         return read_out(library.change_read_status(db, user, read_id, action, data.on, data.rating))
     except NotFound:
         raise HTTPException(404, "Read not found")
     except library.InvalidTransition as e:
         raise HTTPException(409, str(e))
+    except finish.FinishError as e:
+        raise HTTPException(422, str(e))
