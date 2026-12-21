@@ -41,6 +41,6 @@ def choose(story: list[StoryRead], latest: models.Read | None, view: str | None,
         return "sessions", None
     if view not in VIEWS:
         view = "story" if latest is not None and latest.status == "finished" else "sessions"
-    wanted = int(read_id) if read_id and read_id.isdigit() else None
+    wanted = int(read_id) if read_id and read_id.isascii() and read_id.isdigit() else None
     chosen = next((s for s in story if s.read.id == wanted), story[0])
     return view, chosen

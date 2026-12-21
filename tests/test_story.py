@@ -75,7 +75,7 @@ def test_choose_read_and_bad_params(db, user):
     make_session(db, user, newer, date(2025, 1, 2), text="n")
     story = story_reads(_reads(db, b))
     assert choose(story, newer, "story", str(older.id))[1].read.id == older.id
-    for bad in ("abc", "999999", None):
+    for bad in ("abc", "999999", None, "²", "-1"):
         assert choose(story, newer, "story", bad)[1] is story[0]
     assert choose(story, newer, "xyz", None)[0] == "story"
     newer.status = "reading"
