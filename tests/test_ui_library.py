@@ -216,3 +216,73 @@ def test_book_page_notes_section(auth_client, db, user):
     _commit(db)
     html = auth_client.get(f"/books/{b.id}").text
     assert "Notes" in html and "A quote" in html
+
+
+# ---- Story view ----------------------------------------------------------------------
+
+def _finished(db, user, book, year, *texts):
+    r = make_read(db, user, book, status="finished", started_on=date(year, 1, 1), finished_on=date(year, 2, 1))
+    for i, t in enumerate(texts):
+        make_session(db, user, r, date(year, 1, 2 + i), progress=10 * (i + 1), text=t)
+    return r
+
+
+def test_finished_book_opens_on_story(auth_client, db, user):
+    b = make_book(db, user, total_pages=300)
+    _finished(db, user, b, 2025, "Перше", "Друге")
+    _commit(db)
+    html = auth_client.get(f"/books/{b.id}").text
+    assert 'class="story"' in html and html.index("Перше") < html.index("Друге")
+    assert "/sessions/" not in html
+
+
+def test_reading_book_opens_on_sessions_with_switch(auth_client, db, user):
+    b = make_book(db, user, total_pages=300)
+    r = make_read(db, user, b)
+    make_session(db, user, r, date(2026, 12, 1), progress=20, text="Початок")
+    _commit(db)
+    html = auth_client.get(f"/books/{b.id}").text
+    assert "/sessions/" in html and "?view=story" in html and 'class="story"' not in html
+    assert 'class="story"' in auth_client.get(f"/books/{b.id}?view=story").text
+
+
+def test_no_switch_without_retellings_or_when_off(auth_client, db, user):
+    plain = make_book(db, user, title="Plain")
+    _finished(db, user, plain, 2025)
+    told = make_book(db, user, title="Told")
+    _finished(db, user, told, 2025, "Таємниця")
+    _commit(db)
+    assert "view-switch" not in auth_client.get(f"/books/{plain.id}").text
+    auth_client.patch("/api/v1/preferences", json={"retellings_enabled": False})
+    html = auth_client.get(f"/books/{told.id}?view=story").text
+    assert "view-switch" not in html and "Таємниця" not in html
+
+
+def test_read_picker_shows_one_read(auth_client, db, user):
+    b = make_book(db, user)
+    old = _finished(db, user, b, 2023, "Old")
+    _finished(db, user, b, 2025, "New")
+    _commit(db)
+    html = auth_client.get(f"/books/{b.id}").text
+    assert "read-picker" in html and "New" in html and "Old" not in html
+    html = auth_client.get(f"/books/{b.id}?view=story&read={old.id}").text
+    assert "Old" in html and "New" not in html
+
+
+def test_story_bad_params_and_foreign_read(auth_client, db, user):
+    b = make_book(db, user)
+    _finished(db, user, b, 2025, "Свій")
+    other = make_book(db, user, title="Other")
+    foreign = _finished(db, user, other, 2024, "Чужий")
+    _commit(db)
+    r = auth_client.get(f"/books/{b.id}?view=xyz&read=abc")
+    assert r.status_code == 200 and "Свій" in r.text
+    r = auth_client.get(f"/books/{b.id}?view=story&read={foreign.id}")
+    assert r.status_code == 200 and "Чужий" not in r.text and "Свій" in r.text
+
+
+def test_story_escapes_html(auth_client, db, user):
+    b = make_book(db, user)
+    _finished(db, user, b, 2025, "<b>bold</b>")
+    _commit(db)
+    assert "&lt;b&gt;bold&lt;/b&gt;" in auth_client.get(f"/books/{b.id}").text
