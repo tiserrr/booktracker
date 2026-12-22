@@ -13,6 +13,7 @@ from app.domain.progress import session_deltas, to_pages
 from app.domain.stats import (
     SPEED_MIN_ENTRIES,
     StatsData,
+    _catch_up,
     _finished,
     _in,
     _timed_entries,
@@ -27,7 +28,7 @@ from app.domain.stats import (
 MIN_STREAK = 2              # days in a row
 MIN_SPEED_BOOKS = 5         # timed finished books, for the column of books
 MIN_PAGES = 1               # pages, so that a total never reads "0"
-MIN_TURNERS = 3             # books with pages and both dates...
+MIN_TURNERS = 3             # different books with pages and both dates...
 MIN_TURNER_DAYS = 2         # ...each read over this many days
 MIN_LENGTH_BOOKS = 3        # finished books with a page count in a year...
 MIN_LENGTH_YEARS = 2        # ...and years like that
@@ -36,6 +37,7 @@ MIN_AUTHOR_BOOKS = 5        # finished books with an author and pages...
 MIN_AUTHOR_REPEAT = 2       # ...and books by the most read author
 MIN_FIVE_STARS = 3          # different five-star books
 MIN_STACK_PAGES = 1000      # pages, all time
+FLOAT_ERROR = 1e-6          # pages lost when estimates are spread over days and added up again
 
 TOP = 4                     # books or authors in a "top" list
 LENGTH_YEARS = 3            # years compared by book length
@@ -87,14 +89,17 @@ def _page_counts(d: StatsData, reads: list[models.Read]) -> list[int]:
 # --- reading days -------------------------------------------------------------
 
 def day_books(d: StatsData, start: date, end: date) -> list[DayBook]:
-    """Every day from start to end. Only days logged here count as read, never imported ones."""
+    """Every day from start to end. Only days logged here count as read, never imported ones.
+
+    A day with a backfilled or catch-up log has no number, whatever else was logged on it.
+    """
     pages: dict[date, float] = defaultdict(float)
     estimated = set()
     for r in d.reads:
         sessions = d.sessions.get(r.id, [])
-        deltas = session_deltas(r, sessions)
+        deltas, catch_up = session_deltas(r, sessions), _catch_up(r, sessions)
         for s in sessions:
-            if s.source == "backfill":
+            if s.source == "backfill" or s is catch_up:
                 estimated.add(s.date)
             if s.source in ("app", "backfill"):
                 pages[s.date] += to_pages(deltas[s.id] or 0, r.progress_unit, d.book(r)) or 0
@@ -171,22 +176,26 @@ def pages_a_day(d: StatsData, year: int | None, today: date) -> float | None:
 def stack_metres(d: StatsData) -> float | None:
     """The height of every page ever read, stacked."""
     pages = total_pages(d, None)
-    return pages * PAGE_MM / 1000 if round(pages) >= MIN_STACK_PAGES else None
+    return pages * PAGE_MM / 1000 if pages >= MIN_STACK_PAGES - FLOAT_ERROR else None
 
 
 # --- books --------------------------------------------------------------------
 
 def page_turners(d: StatsData, year: int | None) -> list[tuple[models.Read, int, float]]:
-    """(read, days, pages a day) of the books read fastest from start to finish, fastest first."""
+    """(read, days, pages a day) of the books read fastest from start to finish, fastest first.
+
+    A book read more than once appears once, with its fastest read.
+    """
     out = []
     for r in finished_books(d, year):
         pages = d.book(r).total_pages
         days = (r.finished_on - r.started_on).days + 1 if r.started_on else 0
         if pages and days >= MIN_TURNER_DAYS:
             out.append((r, days, pages / days))
-    if len(out) < MIN_TURNERS:
-        return []
-    return sorted(out, key=lambda t: t[2], reverse=True)[:TOP]
+    by_book: dict[int, tuple[models.Read, int, float]] = {}
+    for turner in sorted(out, key=lambda t: t[2], reverse=True):
+        by_book.setdefault(turner[0].book_id, turner)
+    return list(by_book.values())[:TOP] if len(by_book) >= MIN_TURNERS else []
 
 
 def book_lengths(d: StatsData, year: int | None) -> list[tuple[int, int]]:

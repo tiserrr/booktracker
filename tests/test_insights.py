@@ -119,6 +119,21 @@ def test_day_books_without_usable_pages_have_no_number(load, log):
     assert [(b.read, b.pages) for b in days] == [(True, None), (True, 20), (True, None), (True, None), (True, 107)]
 
 
+def test_day_books_catch_up_has_no_number(db, user, load, log):
+    r = log(250, 280)
+    r.source = "bookmory"  # imported while being read, then continued here
+    log(15)                # another book on the catch-up day
+    days = insights.day_books(load(), date(Y, 6, 1), date(Y, 6, 2))
+    assert [(b.read, b.pages) for b in days] == [(True, None), (True, 30)]
+
+
+def test_day_books_book_logged_only_when_finished_has_no_number(db, user, load, finish):
+    r = finish(days=3)[0]
+    make_session(db, user, r, date(Y, 1, 3), progress=300)
+    days = insights.day_books(load(), date(Y, 1, 2), date(Y, 1, 3))
+    assert [(b.read, b.pages) for b in days] == [(False, None), (True, None)]
+
+
 def test_days_in_row_minimum(load, log):
     log(10, start=TODAY)
     assert insights.days_in_row(load(), TODAY) is None
@@ -225,6 +240,12 @@ def test_stack_minimum(load, log, finish):
     assert insights.stack_metres(load()) == pytest.approx(0.05)
 
 
+@pytest.mark.parametrize("pages, shown", [(999.6, False), (999.99, False), (1000 - 1e-9, True)])
+def test_stack_absorbs_only_float_error(load, log, pages, shown):
+    log(pages)
+    assert (insights.stack_metres(load()) is not None) == shown
+
+
 # --- books you couldn't put down ----------------------------------------------
 
 def test_page_turners_minimum(load, finish):
@@ -240,6 +261,16 @@ def test_page_turners_at_most_four(load, finish):
     for days in (2, 3, 4, 5, 6):
         finish(1, days=days)
     assert [days for _, days, _ in insights.page_turners(load(), Y)] == [2, 3, 4, 5]
+
+
+def test_page_turners_are_different_books(load, finish):
+    book = finish(1, days=6)[0].book
+    fastest = finish(1, days=3, book=book)[0]
+    finish(1, days=5)
+    assert insights.page_turners(load(), Y) == []  # three reads, two books
+    finish(1, days=4)
+    turners = insights.page_turners(load(), Y)
+    assert [days for _, days, _ in turners] == [3, 4, 5] and turners[0][0] == fastest
 
 
 def test_page_turners_skip_bad_dates(load, finish):

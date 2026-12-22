@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.domain.preferences import get_prefs
-from app.domain.progress import pace_and_eta, progress_fraction, session_deltas, to_pages
+from app.domain.progress import ordered, pace_and_eta, progress_fraction, session_deltas, to_pages
 
 SPEED_MIN, SPEED_MAX, SPEED_MIN_ENTRIES = 5, 150, 3
 
@@ -56,6 +56,24 @@ def _has_progress(d: StatsData, read: models.Read) -> bool:
     return any(s.progress_end is not None for s in d.sessions.get(read.id, []))
 
 
+def _catch_up(read: models.Read, sessions: list[models.ReadingSession]) -> models.ReadingSession | None:
+    """The log that covers reading done before it, so its pages were not all read that day.
+
+    That is the first log of an imported read continued here (the import doesn't say where the reader was), or the
+    only log of a read, made when it was marked as finished.
+    """
+    logs = [s for s in ordered(sessions) if s.progress_end is not None]
+    if not logs or read.start_value:
+        return None
+    first = logs[0]
+    if read.source != "app":
+        return first
+    if (read.status == "finished" and len(logs) == 1 and first.date == read.finished_on
+            and read.started_on and read.started_on < first.date):
+        return first
+    return None
+
+
 # --- 1. books per month -------------------------------------------------------
 
 @dataclass
@@ -97,25 +115,32 @@ def books_per_year(d: StatsData) -> list[YearBooks]:
 # --- 2. pages -----------------------------------------------------------------
 
 def _daily_pages(d: StatsData) -> list[tuple[date, float, bool, models.Read]]:
-    """(day, pages, estimated?, read) entries: actual from sessions, estimated spread over imported reads."""
+    """(day, pages, estimated?, read) entries: actual from sessions; estimated from backfilled days, and spread
+    evenly over imported reads and the days before a catch-up log."""
     out = []
+
+    def spread(r: models.Read, pages: float, end: date) -> None:
+        start = r.started_on if r.started_on and r.started_on <= end else end
+        days = (end - start).days + 1
+        out.extend((start + timedelta(days=i), pages / days, True, r) for i in range(days))
+
     for r in d.reads:
         book = d.book(r)
         sessions = d.sessions.get(r.id, [])
         if any(s.progress_end is not None for s in sessions):
-            deltas = session_deltas(r, sessions)
+            deltas, catch_up = session_deltas(r, sessions), _catch_up(r, sessions)
             for s in sessions:
                 delta = deltas.get(s.id)
-                if delta:
-                    pages = to_pages(delta, r.progress_unit, book)
-                    if pages:
-                        out.append((s.date, pages, False, r))
+                pages = to_pages(delta, r.progress_unit, book) if delta else None
+                if not pages:
+                    continue
+                if s is catch_up:
+                    spread(r, pages, s.date)
+                else:
+                    out.append((s.date, pages, s.source == "backfill", r))
         elif (r.source != "app" and r.status == "finished" and book.total_pages
               and r.started_on and r.finished_on and r.finished_on >= r.started_on):
-            days = (r.finished_on - r.started_on).days + 1
-            per_day = book.total_pages / days
-            for i in range(days):
-                out.append((r.started_on + timedelta(days=i), per_day, True, r))
+            spread(r, book.total_pages, r.finished_on)
     return out
 
 
@@ -330,19 +355,24 @@ class TimeStats:
 
 
 def _timed_entries(d: StatsData) -> list[tuple[models.Read, date, float, float]]:
-    """(read, day, pages, hours) for every session or imported read that has both, at a believable speed."""
+    """(read, day, pages, hours) for every session or imported read that has both, at a believable speed.
+
+    Left out: backfilled days, the catch-up log of an imported read, and the imported time of a read also logged or
+    timed here, because in each the time and the pages don't belong together.
+    """
     out = []
     for r in d.reads:
+        sessions = d.sessions.get(r.id, [])
         if r.progress_unit == "pages":
-            sessions = d.sessions.get(r.id, [])
             deltas = session_deltas(r, sessions)
+            imported_catch_up = _catch_up(r, sessions) if r.source != "app" else None
             for s in sessions:
                 delta = deltas.get(s.id)
-                if delta and s.duration_seconds:
+                if delta and s.duration_seconds and s.source != "backfill" and s is not imported_catch_up:
                     out.append((r, s.date, delta, s.duration_seconds / 3600))
         book = d.book(r)
         if (r.source != "app" and r.status == "finished" and book.total_pages and r.imported_time_seconds
-                and r.finished_on):
+                and r.finished_on and not _has_progress(d, r) and not any(s.duration_seconds for s in sessions)):
             out.append((r, r.finished_on, book.total_pages, r.imported_time_seconds / 3600))
     return [e for e in out if SPEED_MIN <= e[2] / e[3] <= SPEED_MAX]
 
