@@ -1,4 +1,5 @@
 import re
+from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from html import unescape
 
@@ -551,23 +552,41 @@ def test_seed_demo_creates_a_year_of_reading(db, user):
     assert db.query(models.ReadingSession).filter_by(user_id=user.id).count() > 30
 
 
-@pytest.mark.parametrize("today", [date(2026, 12, 8), date(2027, 1, 5), date(2028, 3, 1)])
-def test_seed_demo_fills_stats_with_believable_data(db, user, today):
+@pytest.mark.parametrize("today", [date(2027, 1, 1), date(2027, 1, 5), date(2027, 1, 31), date(2028, 2, 29),
+                                   date(2027, 6, 30), date(2026, 12, 22)])
+def test_seed_demo_is_believable_any_day_of_the_year(auth_client, db, user, monkeypatch, today):
     from app import models
     from app.demo import seed_demo
-    from app.domain import insights, stats
+    from app.domain import stats
     seed_demo(db, user, today)
-    last = db.query(models.ReadingSession).filter_by(user_id=user.id).all()
-    assert all(s.date <= today for s in last)
     d = stats.load_stats_data(db, user)
+    pages, seconds = defaultdict(float), defaultdict(int)
     for r in d.reads:
+        assert r.started_on <= today and (r.finished_on is None or r.started_on <= r.finished_on <= today)
         before = 0
         for s in sorted(d.sessions.get(r.id, []), key=lambda s: (s.date, s.id)):
+            assert r.started_on <= s.date <= today
+            pages[s.date] += s.progress_end - before
             if s.duration_seconds:
+                seconds[s.date] += s.duration_seconds
                 assert 15 <= (s.progress_end - before) * 3600 / s.duration_seconds <= 80
             before = s.progress_end
-    if today.month < 12:
-        return
+    assert max(pages.values()) <= 300 and max(seconds.values()) <= 6 * 3600
+    finished = db.query(models.Read).filter_by(user_id=user.id, status="finished").all()
+    this_year = sum(r.finished_on.year == today.year for r in finished)
+    assert this_year <= (today - date(today.year, 1, 1)).days // 8
+    assert len(finished) == 36  # what doesn't fit this year was read the year before
+    monkeypatch.setattr(preferences, "_now", lambda: datetime(today.year, today.month, today.day, 15, tzinfo=UTC))
+    assert auth_client.get("/").status_code == 200 and auth_client.get("/stats").status_code == 200
+
+
+def test_seed_demo_fills_stats_in_december(db, user):
+    from app.demo import seed_demo
+    from app.domain import insights, stats
+    today = date(2026, 12, 22)
+    seed_demo(db, user, today)
+    d = stats.load_stats_data(db, user)
+    assert len(insights.finished_books(d, today.year)) == 24
     assert insights.speed(d, today.year).books and insights.speed(d, today.year).earlier
     assert insights.days_in_row(d, today) and insights.pages_a_day(d, today.year, today)
     assert insights.page_turners(d, today.year) and insights.book_lengths(d, today.year)

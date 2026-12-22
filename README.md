@@ -17,7 +17,7 @@ production at [books.appsforlife.online](https://books.appsforlife.online) (invi
   <img src="docs/screenshots/stats.png" width="240" alt="Stats: books finished and reading days">
 </p>
 
-<sub>Screenshots show invented demo data: public-domain books and a made-up reader.</sub>
+<sub>Screenshots show invented demo data: public-domain books.</sub>
 
 ---
 

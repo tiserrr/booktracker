@@ -22,14 +22,14 @@ FICTION = [
     ("Frankenstein", "Mary Shelley", 280, None, None), ("Dracula", "Bram Stoker", 418, None, None),
     ("Jane Eyre", "Charlotte Brontë", 532, None, None), ("The Time Machine", "H. G. Wells", 118, None, None),
     ("The War of the Worlds", "H. G. Wells", 192, None, None), ("Emma", "Jane Austen", 474, None, None),
-    ("Тигролови", "Іван Багряний", 288, None, None), ("Захар Беркут", "Іван Франко", 224, None, None),
+    ("Кайдашева сім’я", "Іван Нечуй-Левицький", 288, None, None), ("Захар Беркут", "Іван Франко", 224, None, None),
     ("Тіні забутих предків", "Михайло Коцюбинський", 96, None, None),
     ("The Picture of Dorian Gray", "Oscar Wilde", 254, None, None),
 ]
 NONFICTION = [
     ("Walden", "Henry David Thoreau", 352), ("The Art of War", "Sun Tzu", 112),
     ("Meditations", "Marcus Aurelius", 256), ("The Voyage of the Beagle", "Charles Darwin", 496),
-    ("On Liberty", "John Stuart Mill", 176), ("The Souls of Black Folk", "W. E. B. Du Bois", 240),
+    ("On Liberty", "John Stuart Mill", 176), ("Essays: First Series", "Ralph Waldo Emerson", 240),
     ("On the Origin of Species", "Charles Darwin", 502), ("Up from Slavery", "Booker T. Washington", 232),
 ]
 ON_THE_GO = [
@@ -105,22 +105,29 @@ def seed_demo(db: Session, user: models.User, today: date, seed: int = 8) -> Non
     books += [add(t, a, p, "nonfiction") for t, a, p in NONFICTION]
     rnd.shuffle(books)
     books.sort(key=lambda b: b.series_number or 0)  # the second book of a series is read after the first
-    year_start = min(date(today.year, 1, 3), today)
-    step = max(0, (today - year_start).days - 20) / len(books)
-    for i, book in enumerate(books):
-        started = min(today, max(year_start, year_start + timedelta(days=round(i * step + rnd.uniform(-3, 3)))))
-        ended = max(started, min(started + timedelta(days=round(book.total_pages / rnd.uniform(20, 45))),
-                                 today - timedelta(days=2)))
+    # A year holds only so many books: what doesn't fit yet (all of them in January) was read the year before.
+    fits = min(len(books), max(0, (today - date(today.year, 1, 1)).days - 20) // 8)
+    last_year = today.year - 1
+    before, now = books[:len(books) - fits], books[len(books) - fits:]  # series order holds across the two
+    for i, book in enumerate(before):
+        started = date(last_year, 1, 3) + timedelta(days=round(i * 320 / len(before)))
+        ended = min(started + timedelta(days=round(book.total_pages / rnd.uniform(20, 45))),
+                    date(last_year, 12, 31), today - timedelta(days=2))
+        _read(db, user, book, started, ended, rnd, pace=.93)
+    year_start = date(today.year, 1, 3)
+    for i, book in enumerate(now):
+        step = ((today - year_start).days - 20) / len(now)
+        started = max(year_start, year_start + timedelta(days=round(i * step + rnd.uniform(-3, 3))))
+        ended = min(started + timedelta(days=round(book.total_pages / rnd.uniform(20, 45))), today - timedelta(days=2))
         _read(db, user, book, started, ended, rnd)
 
     for title, author, pages, kind, series, num in ON_THE_GO:
         started = today - timedelta(days=rnd.randint(9, 14))
         _read(db, user, add(title, author, pages, kind, series, num), started, today, rnd,
               upto=rnd.uniform(.35, .6), finish=False)
-    started = max(year_start, today - timedelta(days=75))
-    read = _read(db, user, add(*PAUSED, "fiction"), started, max(started, today - timedelta(days=60)), rnd,
+    read = _read(db, user, add(*PAUSED, "fiction"), today - timedelta(days=75), today - timedelta(days=60), rnd,
                  upto=.3, finish=False)
-    change_read_status(db, user, read.id, "pause", max(started, today - timedelta(days=60)))
+    change_read_status(db, user, read.id, "pause", today - timedelta(days=60))
     for title, author, pages, series, num in WANT:
         add(title, author, pages, "fiction", series, num)
     db.commit()
