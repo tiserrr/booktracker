@@ -34,14 +34,12 @@
     <p>Finished{% if read.finished_on %} {{ read.finished_on | fmt_date(today) }}{% endif %}{% if read.rating %}, <span class="stars-inline" aria-label="Rated {{ read.rating }} of 5">{{ read.rating | fmt_rating }}</span>{% endif %}</p>
     {% set days = (read.finished_on - read.started_on).days + 1 if read.started_on and read.finished_on else 0 %}
     {% if days >= 1 %}<p class="muted small">{{ days }} day{{ "" if days == 1 else "s" }}, from {{ read.started_on | fmt_date(today) }}</p>{% endif %}
-    <details class="change-date"{% if error %} open{% endif %}>
-      <summary>Change finish date</summary>
-      <form method="post" action="/reads/{{ read.id }}/finish-date" class="finish-form" data-once>
+    <details class="finish-edit"{% if error %} open{% endif %}>
+      <summary>Edit finish</summary>
+      <form method="post" action="/reads/{{ read.id }}/finish/edit" class="finish-form" data-once>
         {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
-        {% if ask_last %}<div class="field"><label>{{ last_label }} <span class="muted">(optional)</span>
-            <input name="last" inputmode="decimal" value="{{ values.last or '' }}"></label></div>{% endif %}
-        {% include "partials/when_field.html" %}
-        <button class="btn btn-primary btn-block" type="submit">Save date</button>
+        {% include "partials/finish_fields.html" %}
+        <button class="btn btn-primary btn-block" type="submit">Save changes</button>
       </form>
     </details>
   {% else %}
@@ -61,17 +59,7 @@
       <summary class="btn">Finish</summary>
       <form method="post" action="/reads/{{ read.id }}/finish" class="finish-form" data-once>
         {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
-        <fieldset class="rating">
-          <legend>Your rating <span class="muted">(optional)</span></legend>
-          <div class="stars">
-            {% for v in [5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5] %}
-            <input type="radio" id="r{{ v }}" name="rating" value="{{ v }}"{% if values.rating == v | string %} checked{% endif %}><label for="r{{ v }}" class="{{ 'half' if v % 1 else 'full' }}" title="{{ v }}"><span class="visually-hidden">{{ v }} stars</span></label>
-            {% endfor %}
-          </div>
-        </fieldset>
-        {% if ask_last %}<div class="field"><label>{{ last_label }} <span class="muted">(optional)</span>
-          <input name="last" inputmode="decimal" value="{{ values.last or '' }}"></label></div>{% endif %}
-        {% include "partials/when_field.html" %}
+        {% include "partials/finish_fields.html" %}
         <button class="btn btn-block" type="submit">Mark as finished</button>
       </form>
     </details>

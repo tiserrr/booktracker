@@ -219,10 +219,11 @@ legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: 6px;
 .when { margin: 14px 0; }
 .when-date { display: block; margin-top: 12px; }
 .when:not(:has(input[value=other]:checked)) .when-date { display: none; }
-.finish-form .field, .change-date .field { margin-top: 14px; }
-.change-date { margin-top: 8px; }
-.change-date > summary { display: flex; justify-content: center; align-items: center; min-height: 44px; list-style: none; cursor: pointer; color: var(--accent); font-size: .88rem; }
-.change-date > summary::-webkit-details-marker { display: none; }
+.finish-form .field { margin-top: 14px; }
+.finish-form .field + .rating { margin-top: 14px; }
+.finish-edit { margin-top: 8px; }
+.finish-edit > summary { display: flex; justify-content: center; align-items: center; min-height: 44px; list-style: none; cursor: pointer; color: var(--accent); font-size: .88rem; }
+.finish-edit > summary::-webkit-details-marker { display: none; }
 .more summary { cursor: pointer; color: var(--accent); font-size: .88rem; min-height: 44px; line-height: 44px; }
 .more[open] summary { margin-bottom: 10px; }
 

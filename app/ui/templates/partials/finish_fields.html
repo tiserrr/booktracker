@@ -1,0 +1,15 @@
+{# What a finish is made of, for both Finish and Edit finish. values: the answers so far. #}
+{% if ask_retelling %}<div class="field"><label>Retell the last part <span class="muted">(optional)</span>
+  <textarea name="retelling_text" lang="{{ prefs.retelling_language }}" rows="6" placeholder="How did it end, in your own words…">{{ values.retelling_text or '' }}</textarea></label></div>{% endif %}
+{# Half-step stars. #}
+<fieldset class="rating">
+  <legend>Your rating <span class="muted">(optional)</span></legend>
+  <div class="stars">
+    {% for v in [5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5] %}
+    <input type="radio" id="r{{ v }}" name="rating" value="{{ v }}"{% if (values.rating or 0) | float == v %} checked{% endif %}><label for="r{{ v }}" class="{{ 'half' if v % 1 else 'full' }}" title="{{ v }}"><span class="visually-hidden">{{ v }} stars</span></label>
+    {% endfor %}
+  </div>
+</fieldset>
+{% if ask_last %}<div class="field"><label>{{ last_label }} <span class="muted">(optional)</span>
+  <input name="last" inputmode="decimal" value="{{ values.last or '' }}"></label></div>{% endif %}
+{% include "partials/when_field.html" %}

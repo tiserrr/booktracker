@@ -495,7 +495,7 @@ def test_book_page_one_filled_button(auth_client, db, user):
     html = auth_client.get(f"/books/{reading.id}").text
     assert html.count("btn-primary") == 1 and "Mark as finished" in html
     html = auth_client.get(f"/books/{done.id}").text
-    assert html.count("btn-primary") == 1 and "Save date" in html and "Read again" in html
+    assert html.count("btn-primary") == 1 and "Edit finish" in html and "Read again" in html
 
 
 def test_book_page_finish_or_abandon_without_a_date(auth_client, db, user):
@@ -515,4 +515,4 @@ def test_save_date_is_full_width(auth_client, db, user):
     book = make_book(db, user)
     make_read(db, user, book, status="finished", finished_on=date(2025, 6, 3))
     _commit(db)
-    assert 'class="btn btn-primary btn-block" type="submit">Save date<' in auth_client.get(f"/books/{book.id}").text
+    assert 'class="btn btn-primary btn-block" type="submit">Save changes<' in auth_client.get(f"/books/{book.id}").text

@@ -146,7 +146,7 @@ def test_change_adds_the_missing_log(db, user):
     """A book finished before this feature: dated the next morning, with no final log."""
     read = _reading(db, user)
     library.change_read_status(db, user, read.id, "finish", TODAY, 4)
-    finish.change_finish_date(db, user, read.id, YESTERDAY, TODAY)
+    finish.edit_finish(db, user, read.id, YESTERDAY, TODAY)
     assert read.finished_on == YESTERDAY and read.rating == 4
     assert _logs(db, read)[-1] == (YESTERDAY, 300)
 
@@ -154,14 +154,14 @@ def test_change_adds_the_missing_log(db, user):
 def test_change_moves_the_final_log(db, user):
     read = _reading(db, user)
     finish.finish_read(db, user, read.id, TODAY, TODAY)
-    finish.change_finish_date(db, user, read.id, YESTERDAY, TODAY)
+    finish.edit_finish(db, user, read.id, YESTERDAY, TODAY)
     assert _logs(db, read) == [(TODAY - timedelta(days=2), 200), (YESTERDAY, 300)]
 
 
 def test_change_moves_the_final_log_when_length_is_unknown(db, user):
     read = _reading(db, user, total_pages=None)
     finish.finish_read(db, user, read.id, TODAY, TODAY, last=280)
-    finish.change_finish_date(db, user, read.id, YESTERDAY, TODAY)
+    finish.edit_finish(db, user, read.id, YESTERDAY, TODAY)
     assert _logs(db, read)[-1] == (YESTERDAY, 280) and len(_logs(db, read)) == 2
 
 
@@ -169,7 +169,7 @@ def test_change_cannot_go_before_an_earlier_log(db, user):
     read = _reading(db, user)
     finish.finish_read(db, user, read.id, TODAY, TODAY)
     with pytest.raises(FinishError, match="logged"):
-        finish.change_finish_date(db, user, read.id, TODAY - timedelta(days=3), TODAY)
+        finish.edit_finish(db, user, read.id, TODAY - timedelta(days=3), TODAY)
     db.expire_all()
     assert read.finished_on == TODAY and _logs(db, read)[-1] == (TODAY, 300)
 
@@ -180,14 +180,14 @@ def test_change_imported_book_gets_only_the_date(db, user):
                      source="bookmory")
     make_session(db, user, read, date(2026, 11, 9), text="Переказ", source="gdoc")
     db.commit()
-    finish.change_finish_date(db, user, read.id, date(2026, 11, 8), TODAY)
+    finish.edit_finish(db, user, read.id, date(2026, 11, 8), TODAY)
     assert read.finished_on == date(2026, 11, 8) and _logs(db, read) == [(date(2026, 11, 9), None)]
 
 
 def test_change_needs_a_finished_book(db, user):
     read = _reading(db, user)
     with pytest.raises(library.InvalidTransition):
-        finish.change_finish_date(db, user, read.id, TODAY, TODAY)
+        finish.edit_finish(db, user, read.id, TODAY, TODAY)
 
 
 # ---- book page ----------------------------------------------------------------------
@@ -229,9 +229,9 @@ def test_change_finish_date_form(auth_client, db, user):
     read = _reading(db, user, today=today)
     library.change_read_status(db, user, read.id, "finish", today)
     page = auth_client.get(f"/books/{read.book_id}").text
-    assert f'action="/reads/{read.id}/finish-date"' in page
+    assert f'action="/reads/{read.id}/finish/edit"' in page
     assert f'name="on" value="{today.isoformat()}"' in page
-    url = f"/reads/{read.id}/finish-date"
+    url = f"/reads/{read.id}/finish/edit"
     assert auth_client.post(url, data={"when": "other", "on": ""}).status_code == 422
     assert auth_client.post(url, data={"when": "yesterday"}, follow_redirects=False).status_code == 303
     assert _logs(db, read)[-1] == (today - timedelta(days=1), 300)
@@ -243,4 +243,4 @@ def test_cannot_change_someone_elses_finish_date(auth_client, db, user):
     db.flush()
     read = make_read(db, other, make_book(db, other), status="finished", finished_on=TODAY)
     db.commit()
-    assert auth_client.post(f"/reads/{read.id}/finish-date", data={"when": "today"}).status_code == 404
+    assert auth_client.post(f"/reads/{read.id}/finish/edit", data={"when": "today"}).status_code == 404
