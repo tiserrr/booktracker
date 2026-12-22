@@ -1,4 +1,4 @@
 Self-hosted from @fontsource (jsDelivr), SIL Open Font License 1.1:
-- Newsreader (Production Type) — latin, latin-ext; 400/600
-- Sora (Jonathan Barnbrook, Julián Moncada) — latin, latin-ext; 400/600
-- Literata (TypeTogether) — cyrillic only, declared under the "Newsreader" family via unicode-range
+- Source Serif 4 (Adobe, Frank Grießhammer) — latin, latin-ext, cyrillic; 400/600. For book titles, covers and retellings.
+
+The rest of the interface uses the device's own font.

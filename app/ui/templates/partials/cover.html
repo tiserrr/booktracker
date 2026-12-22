@@ -1,4 +1,4 @@
-{# Book cover, or a generated spine in the lamp palette. size: "sm" | "lg" #}
+{# Book cover, or a drawn one when there is no image. size: "sm" | "lg" #}
 {% macro cover(book, size="sm") -%}
 {% if book.cover_path %}<img class="cover cover-{{ size }}" src="{{ book.cover_path | cover_url }}" alt="" loading="lazy">
 {%- else %}<div class="cover cover-{{ size }} spine spine-{{ book.kind }}" aria-hidden="true"><span>{{ book.title }}</span></div>{% endif %}

@@ -4,7 +4,7 @@
 {% block content %}
 <header class="page-head spread">
   <h1>Library</h1>
-  <a class="btn btn-primary" href="/books/new">Add book</a>
+  <a class="link" href="/books/new">Add book</a>
 </header>
 
 <form class="search" method="get" action="/library" role="search">
@@ -14,7 +14,7 @@
 </form>
 
 {% if not q %}
-<nav class="shelf-tabs" aria-label="Shelves">
+<nav class="tabs" aria-label="Shelves">
   {% for key, label in shelves %}
   <a href="/library?shelf={{ key }}"{% if key == shelf %} aria-current="page"{% endif %}>{{ label }} <span class="count">{{ counts[key] }}</span></a>
   {% endfor %}

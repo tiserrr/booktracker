@@ -29,7 +29,7 @@ def test_toggle_retellings_changes_nav(auth_client, db, user):
     assert r.status_code == 303
     assert _prefs(db, user).retellings_enabled is False
     html = auth_client.get("/account/preferences").text
-    assert ">Log progress<" in html and "Retelling language" not in html
+    assert ">Log<" in html and "Retelling language" not in html
     auth_client.post("/account/preferences", data=_form())
     assert ">Record<" in auth_client.get("/").text
 

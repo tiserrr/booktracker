@@ -1,5 +1,5 @@
 <dialog class="forgotten" open aria-labelledby="forgotten-title">
-  <p id="forgotten-title" class="serif">Timer running since {{ timer.since }}.</p>
+  <p id="forgotten-title">Timer running since {{ timer.since }}.</p>
   <p class="muted small">{% if timer.book %}{{ timer.book.title }} · {% endif %}Did you forget to stop it?</p>
   <div class="forgotten-actions">
     <form method="post" action="/record/timer/save"><button class="btn btn-primary btn-block">Save as {{ timer.elapsed | fmt_duration }}</button></form>

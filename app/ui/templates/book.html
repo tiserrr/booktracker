@@ -81,7 +81,7 @@
 
 {% if story %}
 {% set read_q = "&read=%d" % chosen.read.id if story | length > 1 else "" %}
-<nav class="view-switch" aria-label="Show retellings as">
+<nav class="tabs view-switch" aria-label="Show retellings as">
   <a href="?view=story{{ read_q }}"{% if view == "story" %} aria-current="page"{% endif %}>Story</a>
   <a href="?view=sessions{{ read_q }}"{% if view == "sessions" %} aria-current="page"{% endif %}>Sessions</a>
 </nav>
@@ -90,7 +90,7 @@
 {% if view == "story" %}
 <section class="story-section">
   {% if story | length > 1 %}
-  <nav class="read-picker" aria-label="Which read">
+  <nav class="tabs read-picker" aria-label="Which read">
     {% for sr in story %}<a href="?view=story&read={{ sr.read.id }}"{% if sr is sameas chosen %} aria-current="page"{% endif %}>{{ sr.label }}</a>{% endfor %}
   </nav>
   {% endif %}

@@ -49,10 +49,10 @@ def fmt_clock(seconds: int | None) -> str:
 
 
 def fmt_num(v: float | None, digits: int = 0) -> str:
-    """8,412 / 31.5 — never 'None' or 'nan'."""
+    """8 412 (narrow no-break space) / 31.5 — never 'None' or 'nan'."""
     if v is None or math.isnan(v):
         return "–"
-    return f"{v:,.{digits}f}"
+    return f"{v:,.{digits}f}".replace(",", "\u202f")
 
 
 def fmt_date(d: date | None, today: date | None = None) -> str:

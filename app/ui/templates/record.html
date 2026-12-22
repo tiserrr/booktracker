@@ -36,7 +36,7 @@
   </fieldset>
 
   {% if retell %}
-  <div class="mode-switch" role="group" aria-label="How to retell">
+  <div class="tabs mode-switch" role="group" aria-label="How to retell">
     {% if voice_enabled %}
     <a href="/record?mode=talk{% if selected %}&read={{ selected.id }}{% endif %}"{% if mode == "talk" %} aria-current="true"{% endif %}>Talk</a>
     {% else %}
@@ -52,7 +52,6 @@
       <p id="lamp-hint">Hold the lamp to retell</p>
     </div>
     {% else %}
-    <div class="lamp-small" aria-hidden="true"></div>
     <label class="visually-hidden" for="retelling">Retelling</label>
     <textarea id="retelling" name="retelling_text" lang="{{ prefs.retelling_language }}" rows="9"
               placeholder="Retell what you read, in your own words…">{{ values.retelling_text or '' }}</textarea>

@@ -1,11 +1,10 @@
 {% extends "base.html" %}
 {% from "partials/cover.html" import cover %}
 {% block title %}Stats{% endblock %}
-{% block body_attrs %} class="no-glow"{% endblock %}
 {% block content %}
 <header class="page-head">
   <h1>{{ year if year else "All time" }}</h1>
-  <nav class="shelf-tabs year-tabs" aria-label="Year">
+  <nav class="tabs year-tabs" aria-label="Year">
     {% for y in years %}<a href="/stats?year={{ y }}"{% if y == year %} aria-current="page"{% endif %}>{{ y }}</a>{% endfor %}
     <a href="/stats?year=all"{% if year is none %} aria-current="page"{% endif %}>All time</a>
   </nav>
