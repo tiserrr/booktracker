@@ -45,22 +45,39 @@ document.addEventListener("submit", (e) => {
   document.querySelectorAll(`button[form="${form.id}"]`).forEach((b) => setTimeout(() => (b.disabled = true)));
 });
 
-// Record screen: the progress field follows the chosen book's unit (pages, %, or h/m).
-document.addEventListener("change", (e) => {
-  if (e.target.name !== "read_id" || !e.target.dataset.unit) return;
-  const unit = e.target.dataset.unit;
+// Record screen: the progress field follows the chosen book (pages, %, or h/m, and where it was left),
+// and says how many pages were read. Called again after the tab bar swaps in a new page.
+function syncRecord() {
+  const pick = document.querySelector("#record-form input[name=read_id]:checked");
+  if (!pick) return;
   document.querySelectorAll("[data-for-unit]").forEach((group) => {
-    const on = group.dataset.forUnit === unit;
+    const on = group.dataset.forUnit === pick.dataset.unit;
     group.hidden = !on;
     group.querySelectorAll("input").forEach((i) => (i.disabled = !on));
   });
-  // Keep the Talk/Write links pointing at the chosen book.
-  document.querySelectorAll(".mode-switch a").forEach((a) => {
-    const url = new URL(a.href);
-    url.searchParams.set("read", e.target.value);
-    a.href = url.pathname + url.search;
-  });
+  const page = document.querySelector("[data-for-unit=pages] input");
+  if (pick.dataset.unit === "pages" && pick.dataset.from) page.dataset.from = pick.dataset.from;
+  else delete page.dataset.from;
+  showPagesRead();
+}
+function showPagesRead() {
+  const page = document.querySelector("[data-for-unit=pages] input");
+  if (!page) return;
+  const typed = page.value.trim();
+  const n = page.dataset.from && /^\d+$/.test(typed) ? Math.floor(Number(typed) - Number(page.dataset.from)) : 0;
+  const count = String(n).replace(/\B(?=(\d{3})+$)/g, "\u202f");
+  page.closest("[data-for-unit]").querySelector(".pages-read").textContent =
+    n > 0 ? `${count} ${n === 1 ? "page" : "pages"} read` : "";
+}
+document.addEventListener("input", (e) => { if (e.target.name === "progress_end") showPagesRead(); });
+document.addEventListener("change", (e) => { if (e.target.name === "read_id") syncRecord(); });
+// A tapped book closes the list again. Arrow keys (no pointer, detail 0) leave it open.
+document.addEventListener("click", (e) => {
+  const pick = e.detail && e.target.closest(".book-pick");
+  const change = pick && pick.closest(".book-choice").querySelector(".book-change");
+  if (change && change.open) setTimeout(() => (change.open = false));
 });
+syncRecord();
 
 // Running timer: tick the clock locally; the server stays the source of truth.
 // Called again after the tab bar swaps in a new page.
@@ -118,6 +135,7 @@ matchMedia("(min-width: 900px)").addEventListener("change", showNewestBooks);
     if (window.htmx) window.htmx.process(document.body);
     startClocks();
     showNewestBooks();
+    syncRecord();
     window.scrollTo(0, 0);
     return true;
   };

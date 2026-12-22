@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% from "partials/cover.html" import cover %}
 {% block title %}{{ "Record" if prefs.retellings_enabled else "Log progress" }}{% endblock %}
+{% block page_class %} record-page{% endblock %}
 {% block content %}
 {% set retell = prefs.retellings_enabled %}
 <header class="page-head">
   <h1>{{ "Record a retelling" if retell else "Log progress" }}</h1>
-  {% if reads %}<p class="sub">{{ "Pick the book, retell what happened, note where you stopped." if retell else "Pick the book and note where you stopped." }}</p>{% endif %}
 </header>
 
 {% if not reads %}
@@ -15,78 +15,65 @@
 </div>
 {% else %}
 
-{% if prefs.track_reading_time %}{% include "partials/timer_bar.html" %}{% endif %}
+{# A running timer has its own forms, so it sits outside the record form; "Start timer" is inside it. #}
+{% if timer %}{% include "partials/timer_bar.html" %}{% endif %}
 
 <form method="post" action="/record" class="record-form" id="record-form" data-once>
   {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
 
-  <fieldset class="book-picker">
-    <legend class="visually-hidden">Book</legend>
-    {% for r in reads %}
-    <label class="book-pick">
-      <input type="radio" name="read_id" value="{{ r.id }}" data-unit="{{ r.progress_unit }}"{% if selected and r.id == selected.id %} checked{% endif %}>
-      {{ cover(r.book) }}
-      <span class="book-pick-body">
-        <span class="book-title">{{ r.book.title }}</span>
-        {% set vals = r.sessions | selectattr("progress_end", "ne", none) | sort(attribute="date") | list %}
-        <span class="muted small">{% if vals %}Last at {{ vals[-1].progress_end | fmt_value(r.progress_unit) }}{% else %}Just started{% endif %}</span>
-      </span>
-    </label>
-    {% endfor %}
-  </fieldset>
+  {# Closed, only the chosen book's row shows (CSS), so it needs no JavaScript to stay right. #}
+  <div class="book-choice">
+    {% if reads | length > 1 %}<details class="book-change"><summary class="link">Change</summary></details>{% endif %}
+    <fieldset class="book-picker">
+      <legend class="visually-hidden">Book</legend>
+      {% for r in reads %}
+      {% set at = stopped[r.id] %}
+      <label class="book-pick pick">
+        <input type="radio" name="read_id" value="{{ r.id }}" data-unit="{{ r.progress_unit }}"{% if at %} data-from="{{ '%.10g' % at }}"{% endif %}{% if selected and r.id == selected.id %} checked{% endif %}>
+        {{ cover(r.book) }}
+        <span class="pick-body">
+          <span class="book-title">{{ r.book.title }}</span>
+          <span class="muted">{% if not at %}Just started{% elif r.progress_unit == "pages" %}You stopped at page {{ at | fmt_num }}{% elif r.progress_unit == "percent" %}You stopped at {{ '%g' % at }}%{% else %}You stopped at {{ at | fmt_value("minutes") }}{% endif %}</span>
+        </span>
+      </label>
+      {% endfor %}
+    </fieldset>
+  </div>
 
   {% if retell %}
-  <div class="tabs mode-switch" role="group" aria-label="How to retell">
-    {% if voice_enabled %}
-    <a href="/record?mode=talk{% if selected %}&read={{ selected.id }}{% endif %}"{% if mode == "talk" %} aria-current="true"{% endif %}>Talk</a>
-    {% else %}
-    <span class="disabled" aria-disabled="true">Talk <small>Voice arrives soon</small></span>
-    {% endif %}
-    <a href="/record?mode=write{% if selected %}&read={{ selected.id }}{% endif %}"{% if mode == "write" %} aria-current="true"{% endif %}>Write</a>
-  </div>
-
-  <div class="retell-area" data-mode="{{ mode }}">
-    {% if mode == "talk" %}
-    <div class="lamp-stage">
-      <button type="button" class="lamp-button" disabled aria-describedby="lamp-hint"><span class="visually-hidden">Record</span></button>
-      <p id="lamp-hint">Hold the lamp to retell</p>
-    </div>
-    {% else %}
-    <label class="visually-hidden" for="retelling">Retelling</label>
-    <textarea id="retelling" name="retelling_text" lang="{{ prefs.retelling_language }}" rows="9"
-              placeholder="Retell what you read, in your own words…">{{ values.retelling_text or '' }}</textarea>
-    {% endif %}
-  </div>
+  <label class="visually-hidden" for="retelling">Retelling</label>
+  <textarea id="retelling" name="retelling_text" lang="{{ prefs.retelling_language }}" rows="9"
+            placeholder="Retell what you read, in your own words…">{{ values.retelling_text or '' }}</textarea>
   {% endif %}
 
-  <div class="progress-fields">
+  <div class="flds">
     {% set unit = selected.progress_unit if selected else "pages" %}
     <div class="field" data-for-unit="pages"{% if unit != "pages" %} hidden{% endif %}>
-      <label>Stopped at page <span class="muted">(optional)</span>
-        <input name="progress_end" inputmode="numeric" pattern="[0-9]*" value="{{ values.progress_end or '' }}"{% if unit != "pages" %} disabled{% endif %}></label>
+      <label>Stopped at page
+        <input name="progress_end" inputmode="numeric" pattern="[0-9]*" value="{{ values.progress_end or '' }}"{% if unit == "pages" and selected and stopped[selected.id] %} data-from="{{ '%.10g' % stopped[selected.id] }}"{% endif %}{% if unit != "pages" %} disabled{% endif %}></label>
+      <span class="pages-read muted" aria-live="polite"></span>
     </div>
     <div class="field" data-for-unit="percent"{% if unit != "percent" %} hidden{% endif %}>
-      <label>Stopped at, % <span class="muted">(optional)</span>
+      <label>Stopped at, %
         <input name="progress_end" inputmode="decimal" value="{{ values.progress_end or '' }}"{% if unit != "percent" %} disabled{% endif %}></label>
     </div>
     <fieldset class="field hm" data-for-unit="minutes"{% if unit != "minutes" %} hidden{% endif %}>
-      <legend>Listened up to <span class="muted">(optional)</span></legend>
+      <legend>Listened up to</legend>
       <label><input name="progress_h" inputmode="numeric" pattern="[0-9]*" value="{{ values.progress_h or '' }}"{% if unit != "minutes" %} disabled{% endif %}> <span>h</span></label>
       <label><input name="progress_m" inputmode="numeric" pattern="[0-9]*" value="{{ values.progress_m or '' }}"{% if unit != "minutes" %} disabled{% endif %}> <span>m</span></label>
     </fieldset>
     {% if prefs.track_reading_time %}
     <div class="field">
-      <label>Reading time, minutes <span class="muted">(optional)</span>
+      <label>Minutes, if you timed it
         <input name="duration_minutes" value="{{ duration_minutes if duration_minutes is not none else (values.duration_minutes or '') }}" inputmode="numeric" pattern="[0-9]*"></label>
+      {% if not timer %}{% include "partials/timer_bar.html" %}{% endif %}
     </div>
     {% endif %}
   </div>
 
   {% include "partials/when_field.html" %}
 
-  <div class="record-actions">
-    <button class="btn btn-primary btn-block" type="submit">{{ "Save retelling" if retell else "Save progress" }}</button>
-  </div>
+  <button class="btn btn-primary btn-block" type="submit">{{ "Save retelling" if retell else "Save progress" }}</button>
 </form>
 {% endif %}
 {% endblock %}

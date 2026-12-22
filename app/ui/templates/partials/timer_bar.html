@@ -1,10 +1,9 @@
-<section class="panel timer-bar{% if not timer %} idle{% endif %}" aria-label="Reading timer">
 {% if not timer %}
-  <div class="timer-info"><span class="timer-clock">0:00</span><span class="muted small">Time this reading session</span></div>
-  <div class="timer-actions">
-    <button class="btn" type="submit" form="record-form" formaction="/record/timer/start">Start timer</button>
-  </div>
+<div class="timer-bar idle">
+  <button class="link-btn" type="submit" form="record-form" formaction="/record/timer/start">Start timer</button>
+</div>
 {% else %}
+<section class="timer-bar" aria-label="Reading timer">
   <div class="timer-info">
     <span class="timer-dot{% if timer.paused %} paused{% endif %}" aria-hidden="true"></span>
     <span class="timer-clock" data-elapsed="{{ timer.elapsed }}"{% if not timer.paused %} data-running{% endif %}>{{ timer.elapsed | fmt_clock }}</span>
@@ -18,5 +17,5 @@
     {% endif %}
     <form method="post" action="/record/timer/stop"><button class="btn">Stop</button></form>
   </div>
-{% endif %}
 </section>
+{% endif %}

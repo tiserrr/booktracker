@@ -15,6 +15,7 @@ from app.domain import sessions
 from app.domain import timer as timer_domain
 from app.domain.ownership import NotFound
 from app.domain.preferences import PrefsIn, get_prefs, update_prefs, user_today
+from app.domain.progress import last_progress
 from app.domain.sessions import SessionIn
 from app.ui.render import render, timer_state
 from app.ui.when import WhenError, parse_when
@@ -40,17 +41,18 @@ def _last_used(db: Session, user: models.User, reads: list[models.Read]) -> mode
     return reads[0] if reads else None
 
 
-def _mode(request: Request, prefs: models.UserPreferences) -> str:
-    return prefs.retelling_input_mode if request.app.state.settings.voice_enabled else "write"
+def _position(read: models.Read) -> float | None:
+    """Where the reader stopped, in the read's unit: the last logged position, or where a midway start began.
+    Position 0 counts as none."""
+    last = last_progress(read.sessions)
+    return (read.start_value if last is None else last) or None
 
 
 def _page(request, db, user, *, selected_id=None, duration=None, values=None, error=None, status_code=200):
-    prefs = get_prefs(db, user)
     reads = _reading(db, user)
     selected = next((r for r in reads if r.id == selected_id), None) or _last_used(db, user, reads)
     return render(request, db, user, "record.html", "record", status_code=status_code,
-                  reads=reads, selected=selected, mode=_mode(request, prefs),
-                  voice_enabled=request.app.state.settings.voice_enabled,
+                  reads=reads, selected=selected, stopped={r.id: _position(r) for r in reads},
                   duration_minutes=round(duration / 60) if duration else None,
                   values=values or {}, error=error)
 
