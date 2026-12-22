@@ -30,7 +30,7 @@
     {% if sm.pace %}<p class="muted small pace">{{ sm.pace | fmt_pace(read.progress_unit) }}{% if sm.eta %} · finish around {{ sm.eta | fmt_date(today) }}{% endif %}</p>{% endif %}
     {% if read.started_on %}<p class="muted small">Started {{ read.started_on | fmt_date(today) }}</p>{% endif %}
   {% elif read.status == "finished" %}
-    <p>Finished {{ read.finished_on | fmt_date(today) }}{% if read.rating %}, <span class="stars-inline" aria-label="Rated {{ read.rating }} of 5">{{ read.rating | fmt_rating }}</span>{% endif %}</p>
+    <p>Finished{% if read.finished_on %} {{ read.finished_on | fmt_date(today) }}{% endif %}{% if read.rating %}, <span class="stars-inline" aria-label="Rated {{ read.rating }} of 5">{{ read.rating | fmt_rating }}</span>{% endif %}</p>
     {% if read.started_on and read.finished_on %}<p class="muted small">{{ (read.finished_on - read.started_on).days + 1 }} days, from {{ read.started_on | fmt_date(today) }}</p>{% endif %}
     <details class="change-date"{% if error %} open{% endif %}>
       <summary>Change finish date</summary>
@@ -39,11 +39,11 @@
         {% if ask_last %}<div class="field"><label>{{ last_label }} <span class="muted">(optional)</span>
             <input name="last" inputmode="decimal" value="{{ values.last or '' }}"></label></div>{% endif %}
         {% include "partials/when_field.html" %}
-        <button class="btn btn-primary" type="submit">Save date</button>
+        <button class="btn btn-primary btn-block" type="submit">Save date</button>
       </form>
     </details>
   {% else %}
-    <p class="muted">Abandoned {{ read.finished_on | fmt_date(today) }}.</p>
+    <p class="muted">Abandoned{% if read.finished_on %} {{ read.finished_on | fmt_date(today) }}{% endif %}.</p>
   {% endif %}
 
   {% if read is none %}

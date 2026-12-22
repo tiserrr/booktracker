@@ -37,7 +37,7 @@
         {% if sm.shelf == "finished" %}
         <span class="caption-finished">
           {% set on = sm.read.finished_on %}
-          {% if on %}<span><span class="visually-hidden">Finished </span>{{ on.strftime("%B") }}{% if on.year != today.year %} {{ on.year }}{% endif %}</span>{% endif %}
+          {% if on %}<span><span class="visually-hidden">Finished </span>{{ on.strftime("%B" if on.year == today.year else "%b %Y") }}</span>{% endif %}
           {% if sm.read.rating %}<span class="stars-inline" aria-label="Rated {{ sm.read.rating }} of 5">{{ sm.read.rating | fmt_rating }}</span>{% endif %}
         </span>
         {% elif sm.shelf == "reading" and sm.fraction is not none %}

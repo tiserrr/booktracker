@@ -320,7 +320,7 @@ def test_library_captions(auth_client, db, user):
     _commit(db)
 
     finished = _cards(auth_client.get("/library?shelf=finished").text)
-    assert _caption(finished["Rated"]) == "June 2024 4.5 ★"
+    assert _caption(finished["Rated"]) == "Jun 2024 4.5 ★"
     assert _caption(finished["Unrated"]) == "January"
     assert _caption(finished["Whole"]) == "January 4 ★"
     assert _caption(finished["Undated"]) == ""
@@ -408,3 +408,23 @@ def test_book_page_one_filled_button(auth_client, db, user):
     assert html.count("btn-primary") == 1 and "Mark as finished" in html
     html = auth_client.get(f"/books/{done.id}").text
     assert html.count("btn-primary") == 1 and "Save date" in html and "Read again" in html
+
+
+def test_book_page_finish_or_abandon_without_a_date(auth_client, db, user):
+    done, dropped = make_book(db, user, title="Done"), make_book(db, user, title="Dropped")
+    make_read(db, user, done, status="finished", rating=4.5)
+    make_read(db, user, dropped, status="abandoned")
+    _commit(db)
+    words = {}
+    for book in (done, dropped):
+        html = auth_client.get(f"/books/{book.id}").text
+        status = html.split('class="status"', 1)[1].split("<details", 1)[0].split("</section>", 1)[0]
+        words[book.title] = " ".join(re.sub(r"<[^>]+>", " ", status.split(">", 1)[1]).split())
+    assert words == {"Done": "Finished, 4.5 ★", "Dropped": "Abandoned."}
+
+
+def test_save_date_is_full_width(auth_client, db, user):
+    book = make_book(db, user)
+    make_read(db, user, book, status="finished", finished_on=date(2025, 6, 3))
+    _commit(db)
+    assert 'class="btn btn-primary btn-block" type="submit">Save date<' in auth_client.get(f"/books/{book.id}").text
