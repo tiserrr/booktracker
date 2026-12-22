@@ -24,8 +24,7 @@ from app.ui.when import WhenError, parse_when
 
 router = APIRouter()
 
-SHELVES = [("reading", "Reading"), ("want", "Want to read"), ("finished", "Finished"),
-           ("paused_abandoned", "Paused & abandoned")]
+SHELVES = [("reading", "Reading"), ("want", "Want"), ("finished", "Finished"), ("paused_abandoned", "Paused")]
 BOOK_FIELDS = ("title", "authors", "kind", "total_pages", "total_minutes", "format", "isbn", "publisher",
                "series_name", "series_number", "cover_url")
 FIELD_ERRORS = {"title": "Add a title", "kind": "Choose fiction or non-fiction",
@@ -59,6 +58,8 @@ def read_summary(book: models.Book, today: date) -> dict:
     out["last"] = vals[-1] if vals else None
     if read.status == "reading":
         out["pace"], out["eta"] = pace_and_eta(read, ss, book, today)
+    if out["fraction"] is not None and round(out["fraction"] * 100) == 0:  # "0%" is no progress
+        out.update(fraction=None, pace=None, eta=None, last=None)
     return out
 
 
@@ -75,6 +76,8 @@ def library_page(request: Request, shelf: str = "reading", q: str = "",
         counts["paused_abandoned" if s in ("paused", "abandoned") else s] += 1
     books = library.search_books(db, user, q, None if q.strip() else shelf)
     items = [(b, read_summary(b, today)) for b in books]
+    if shelf == "finished" and not q.strip():  # newest first; unknown finish dates last
+        items.sort(key=lambda item: item[1]["read"].finished_on or date.min, reverse=True)
     return render(request, db, user, "library.html", "library", shelves=SHELVES, shelf=shelf, q=q,
                   items=items, counts=counts)
 

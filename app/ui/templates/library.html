@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "partials/cover.html" import cover %}
 {% block title %}Library{% endblock %}
+{% block page_class %} library{% endblock %}
 {% block content %}
 <header class="page-head spread">
   <h1>Library</h1>
@@ -24,23 +25,25 @@
 {% endif %}
 
 {% if items %}
-<ul class="book-list">
+<ul class="book-grid">
   {% for book, sm in items %}
-  <li{% if sm.shelf == "want" %} class="book-row-start"{% endif %}>
-    <a class="book-row" href="/books/{{ book.id }}">
+  <li class="card">
+    <a class="card-book" href="/books/{{ book.id }}">
       {{ cover(book) }}
-      <div class="book-row-body">
-        <span class="book-title">{{ book.title }}</span>
-        {% if book.authors %}<span class="muted book-author">{{ book.authors }}</span>{% endif %}
-        <span class="book-meta">
-          {% if book.series %}<span class="badge">{{ book.series.name }}{% if book.series_number is not none %} #{{ '%g' % book.series_number }}{% endif %}</span>{% endif %}
-          {% if sm.shelf == "finished" and sm.read.rating %}<span class="stars-inline" aria-label="Rated {{ sm.read.rating }} of 5">{{ sm.read.rating | fmt_rating }}</span>{% endif %}
-          {% if sm.shelf == "finished" and sm.read.finished_on %}<span class="muted">Finished {{ sm.read.finished_on | fmt_date(today) }}</span>{% endif %}
-          {% if sm.shelf in ("paused", "abandoned") %}<span class="muted">{{ sm.shelf | capitalize }}</span>{% endif %}
+      <span class="visually-hidden card-title">{{ book.title }}</span>
+      {% if book.authors %}<span class="visually-hidden">{{ book.authors }}</span>{% endif %}
+      <div class="caption">
+        {% if book.series %}<span class="caption-series">{{ book.series.name }}{% if book.series_number is not none %} #{{ '%g' % book.series_number }}{% endif %}</span>{% endif %}
+        {% if sm.shelf == "finished" %}
+        <span class="caption-finished">
+          {% set on = sm.read.finished_on %}
+          {% if on %}<span><span class="visually-hidden">Finished </span>{{ on.strftime("%B") }}{% if on.year != today.year %} {{ on.year }}{% endif %}</span>{% endif %}
+          {% if sm.read.rating %}<span class="stars-inline" aria-label="Rated {{ sm.read.rating }} of 5">{{ sm.read.rating | fmt_rating }}</span>{% endif %}
         </span>
-        {% if sm.shelf == "reading" and sm.fraction is not none %}
-        <span class="progress" aria-label="{{ (sm.fraction * 100) | round | int }}% read"><span style="width: {{ (sm.fraction * 100) | round(1) }}%"></span></span>
-        <span class="muted small">{{ (sm.fraction * 100) | round | int }}%{% if sm.eta %} · finish around {{ sm.eta | fmt_date(today) }}{% endif %}</span>
+        {% elif sm.shelf == "reading" and sm.fraction is not none %}
+        <span>{{ (sm.fraction * 100) | round | int }}%<span class="visually-hidden"> read</span></span>
+        {% elif sm.shelf in ("paused", "abandoned") %}
+        <span>{{ sm.shelf | capitalize }}</span>
         {% endif %}
       </div>
     </a>

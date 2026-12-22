@@ -79,7 +79,7 @@ def fmt_pace(pace: float | None, unit: str) -> str:
 def fmt_rating(r: float | None) -> str:
     if r is None:
         return ""
-    return "★" * int(r) + ("½" if r % 1 else "")
+    return f"{r:g} ★"
 
 
 def cover_url(path: str | None) -> str | None:
