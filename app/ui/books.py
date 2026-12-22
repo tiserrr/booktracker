@@ -231,9 +231,16 @@ def _session_rows(read: models.Read) -> list[dict]:
     return list(reversed(rows))
 
 
+def _finish_values(read: models.Read) -> dict:
+    """A finished read's saved answers, for the Edit finish form to start from."""
+    log = finish.ending_retelling(read)
+    return {"when": "other", "on": read.finished_on.isoformat() if read.finished_on else "",
+            "rating": read.rating, "retelling_text": log.retelling_text if log else ""}
+
+
 def _book_page(request, db, user, book, *, saved=False, notices=(), values=None, error=None, status_code=200,
                view=None, read_id=None):
-    """values and error: a Finish or Change date form to show again. view, read_id: the Story/Sessions switch."""
+    """values and error: a Finish or Edit finish form to show again. view, read_id: the Story/Sessions switch."""
     prefs = get_prefs(db, user)
     today = user_today(prefs)
     reads = sorted(book.reads, key=lambda r: (r.started_on or date.min, r.created_at, r.id), reverse=True)
@@ -243,12 +250,15 @@ def _book_page(request, db, user, book, *, saved=False, notices=(), values=None,
     read = summary["read"]
     story = story_reads(book.reads) if prefs.retellings_enabled else []
     view, chosen = choose(story, read, view, read_id)
-    if values is None and read is not None and read.status == "finished" and read.finished_on:
-        values = {"when": "other", "on": read.finished_on.isoformat()}  # Change starts from the current date
+    finished = read is not None and read.status == "finished"
+    if values is None and finished:
+        values = _finish_values(read)
     return render(request, db, user, "book.html", "library", status_code=status_code, book=book, summary=summary,
                   reads=[(r, _session_rows(r)) for r in reads], notes=notes, saved=saved,
                   notices=notices, values=values or {}, error=error, story=story, view=view, chosen=chosen,
                   ask_last=read is not None and finish.needs_last(read),
+                  ask_retelling=prefs.retellings_enabled and read is not None
+                  and (finished or finish.needs_retelling(read)),
                   last_label=LAST_LABEL[read.progress_unit] if read else "")
 
 
@@ -298,19 +308,30 @@ def _last_from_form(form) -> float | None:
     return last
 
 
+def _finish_form_values(form) -> dict:
+    return {k: (form.get(k) or "").strip() for k in ("when", "on", "last", "rating", "retelling_text")}
+
+
+def _rating_from_form(form) -> float | None:
+    value = (form.get("rating") or "").strip()
+    try:
+        return library.valid_rating(float(value)) if value else None
+    except ValueError:
+        raise HTTPException(422, "Rating must be 0.5 to 5 in half steps")
+
+
 @router.post("/reads/{read_id}/finish")
 async def finish_reading(read_id: int, request: Request, user: models.User = Depends(current_user),
                          db: Session = Depends(get_db)):
     read = _owned(db, models.Read, read_id, user)
     form = await request.form()
-    values = {k: (form.get(k) or "").strip() for k in ("when", "on", "last", "rating")}
-    today = user_today(get_prefs(db, user))
+    values = _finish_form_values(form)
+    prefs = get_prefs(db, user)
+    today = user_today(prefs)
+    rating = _rating_from_form(form)
     try:
-        rating = library.valid_rating(float(values["rating"])) if values["rating"] else None
-    except ValueError:
-        raise HTTPException(422, "Rating must be 0.5 to 5 in half steps")
-    try:
-        finish.finish_read(db, user, read.id, parse_when(form, today), today, rating, _last_from_form(form))
+        finish.finish_read(db, user, read.id, parse_when(form, today), today, rating, _last_from_form(form),
+                           values["retelling_text"] if prefs.retellings_enabled else None)
     except InvalidTransition as e:
         raise HTTPException(409, str(e))
     except (WhenError, finish.FinishError) as e:
@@ -318,15 +339,20 @@ async def finish_reading(read_id: int, request: Request, user: models.User = Dep
     return _redirect(f"/books/{read.book_id}")
 
 
-@router.post("/reads/{read_id}/finish-date")
-async def change_finish_date(read_id: int, request: Request, user: models.User = Depends(current_user),
-                             db: Session = Depends(get_db)):
+@router.post("/reads/{read_id}/finish/edit")
+async def edit_finish(read_id: int, request: Request, user: models.User = Depends(current_user),
+                      db: Session = Depends(get_db)):
     read = _owned(db, models.Read, read_id, user)
     form = await request.form()
-    values = {k: (form.get(k) or "").strip() for k in ("when", "on", "last")}
-    today = user_today(get_prefs(db, user))
+    values = _finish_form_values(form)
+    prefs = get_prefs(db, user)
+    today = user_today(prefs)
+    rating = _rating_from_form(form)
+    # A read finished on an unknown date can keep it unknown.
+    undated = read.finished_on is None and values["when"] == "other" and not values["on"]
     try:
-        finish.change_finish_date(db, user, read.id, parse_when(form, today), today, _last_from_form(form))
+        finish.edit_finish(db, user, read.id, None if undated else parse_when(form, today), today, rating,
+                           _last_from_form(form), form.get("retelling_text") if prefs.retellings_enabled else None)
     except InvalidTransition as e:
         raise HTTPException(409, str(e))
     except (WhenError, finish.FinishError) as e:
