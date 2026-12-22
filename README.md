@@ -3,16 +3,21 @@
 **A phone-first reading tracker built around one habit: retelling what you just read, so you remember it.**
 
 BookTracker is a self-hosted web app for tracking books, reading sessions and progress, with honest reading
-statistics and a warm "reading lamp" look. You install it on your phone's home screen and it behaves like a native
-app. It runs in production at [books.appsforlife.online](https://books.appsforlife.online) (invite-only).
+statistics drawn as books. The look is calm and light: ink on warm white, one deep blue accent, and your reading
+shown as spines on a shelf. You install it on your phone's home screen and it behaves like a native app. It runs in
+production at [books.appsforlife.online](https://books.appsforlife.online) (invite-only).
 
-<!-- Screenshots: add phone-size PNGs to docs/screenshots/ and list them here, e.g.
 <p align="center">
-  <img src="docs/screenshots/home.png" width="240" alt="Home: goal ring, streak and current books">
-  <img src="docs/screenshots/record.png" width="240" alt="Record a session and a retelling">
-  <img src="docs/screenshots/stats.png" width="240" alt="Statistics">
+  <img src="docs/screenshots/home.png" width="240" alt="Home: this year's shelf against the goal, the current books and the month">
+  <img src="docs/screenshots/library.png" width="240" alt="Library: a grid of covers with month and rating">
+  <img src="docs/screenshots/book.png" width="240" alt="A book page with its retellings read as one story">
 </p>
--->
+<p align="center">
+  <img src="docs/screenshots/record.png" width="240" alt="Recording a retelling">
+  <img src="docs/screenshots/stats.png" width="240" alt="Stats: books finished and reading days">
+</p>
+
+<sub>Screenshots show invented demo data: public-domain books and a made-up reader.</sub>
 
 ---
 
@@ -25,12 +30,16 @@ a reading-tracker app for progress, and one huge Google Doc of retellings.
 The trackers I tried also annoyed me in a specific way: they forced a reading timer, then showed absurd "reading
 speeds" computed from sessions that had no real time recorded.
 
-So I built one app that does both jobs, and does the numbers properly. I imported my full history into it
-(109 books, 110 reads, 68 retellings) and now use it every day.
+So I built one app that does both jobs, and does the numbers properly. I imported my full history into it and now
+use it every day.
 
 ## What it does
 
 **Library and reading**
+- **Home** shows this year's finished books as one shelf, as wide as your goal, then what you are reading now (with
+  progress and expected finish) and the month, one small book per day with the pages read.
+- **Library** is a grid of covers with tabs for Reading, Want, Finished and Paused, and search by title, author or
+  series. A book without a cover gets a drawn one.
 - Add a book by searching **Open Library and Google Books at the same time**. Results are merged and de-duplicated
   by ISBN, and the app keeps the better cover. Manual entry always works, because many Ukrainian editions exist in
   neither catalogue.
@@ -38,29 +47,35 @@ So I built one app that does both jobs, and does the numbers properly. I importe
   times, each read with its own dates and rating).
 - Series with numbering, ratings (half stars), fiction and non-fiction.
 - **"I've already started this book"**: when you add a book halfway through, the app backfills one session per day
-  from the start date, so streaks and charts look as if you had logged it from day one.
+  from the start date, so streaks and statistics look as if you had logged it from day one.
 - Progress in **pages, percent or minutes** (for audiobooks). Every statistic converts these correctly, or leaves
   a session out of a statistic when it can't be converted honestly.
 
 **Sessions and retellings**
 - Log a session in seconds: pick the book, enter the page you stopped at, optionally write a retelling.
+- A book's retellings can be read in order as one **story**, or session by session, separately for each re-read.
 - Retellings can be turned off per user. The app then becomes a plain progress tracker with no retelling UI.
 - An **optional reading timer**, stored on the server, so locking the phone or closing the app doesn't lose it.
   If you forget it running, the app asks what to do next time you open it. With the timer off, every time-based
   field and statistic disappears.
 
-**Statistics** (custom SVG charts, no chart library)
-- Books finished per month, split into fiction and non-fiction.
-- Pages per month and per day. Imported history is spread across each read's dates and marked as estimated.
-- Yearly goal ring with "ahead/behind schedule".
-- Reading streak and a calendar of reading days.
-- Pace and estimated finish date for each current book.
-- Days per book, average book length, ratings distribution, best books of the year.
-- Series tracker: where you are in each series and which book is next.
-- Retelling stats: words retold, sessions with and without a retelling.
-- Pages per hour, shown **only** from sessions with real timing, only within plausible bounds (5–150 pages/hour),
-  and only once there are at least 3 such sessions. Otherwise the app says "not enough timed sessions yet"
-  instead of showing a made-up number.
+**Statistics** (drawn as books in hand-built SVG, no chart library)
+
+Each one appears only when you have enough real data for it. Otherwise the whole section is absent: no zero, empty
+chart or hint. Pick a year or all time.
+
+- **Books finished:** a pile for each month, compared with the year before in books and pages.
+- **Reading days:** fourteen weeks of day books, shaded by pages read, and your streak.
+- **How fast you read:** pages an hour, a column of books, earlier years, fiction against non-fiction, and hours.
+  Only real timing counts, within plausible bounds (5–150 pages an hour) and from at least 3 timed entries.
+- **Pages a day:** the average and pages per month. Imported history is spread over each read's dates and marked
+  as estimated.
+- **Books you couldn't put down:** the most pages a day from start to finish.
+- **Whether your books are getting longer:** average length over the last three years.
+- **The book you've written:** all your retellings as a book, at 300 words a page.
+- **Authors you lived with**, **fiction and non-fiction**, and your **five-star books**.
+- **Series:** where you are in each one and which book is next.
+- **All your pages, stacked:** how tall the pile would be.
 
 **Accounts**
 - Multi-user. Every row belongs to a user and every query is scoped to the logged-in user. Asking for someone
@@ -72,7 +87,7 @@ So I built one app that does both jobs, and does the numbers properly. I importe
 
 - **One domain layer, two front ends.** Server-rendered pages (Jinja2 + htmx) and a JSON API under `/api/v1`
   call the same functions in `app/domain/`. The API is there for future clients, such as a voice assistant.
-- **Statistics as plain, tested functions.** Every metric in `app/domain/stats.py` is a pure function over the
+- **Statistics as plain, tested functions.** Every metric in `app/domain/stats.py` and `app/domain/insights.py` is a pure function over the
   user's data, tested against hand-built scenarios, including tricky ones like mixed progress units,
   abandoned reads and imported history.
 - **Dates in the user's time zone.** "Today", streaks and session dates come from each user's time zone,
@@ -87,7 +102,7 @@ So I built one app that does both jobs, and does the numbers properly. I importe
 - **Security.** Argon2 password hashes, signed HttpOnly session cookies, login rate limiting (5 failures per
   username per 15 minutes), a same-origin check on every state-changing request, a strict Content Security
   Policy, and a container that runs as a non-root user.
-- **Tested.** 341 tests with pytest (domain, API, UI routes, importer, CLI, backup script, Docker image),
+- **Tested.** Over 600 tests with pytest (domain, API, UI routes, importer, CLI, backup script, Docker image),
   linted with ruff.
 
 ## Tech stack
@@ -95,7 +110,7 @@ So I built one app that does both jobs, and does the numbers properly. I importe
 | Area | Tools |
 |---|---|
 | Backend | Python 3.12, FastAPI, SQLAlchemy 2.0, Alembic, Pydantic |
-| Front end | Server-rendered Jinja2 templates, htmx, hand-written CSS, custom SVG charts, installable PWA |
+| Front end | Server-rendered Jinja2 templates, htmx, hand-written CSS, hand-built SVG pictures, installable PWA |
 | Data | SQLite on a Docker volume, migrations run on container start |
 | External APIs | Open Library, Google Books (both free) |
 | Testing | pytest, ruff |
@@ -136,7 +151,7 @@ Details are in [docs/deploy.md](docs/deploy.md).
 app/
   domain/        business logic: library, sessions, progress units, timer, stats, book search, covers
   api/           JSON API (/api/v1)
-  ui/            server-rendered pages, templates and SVG charts
+  ui/            server-rendered pages, templates and the SVG book pictures
   static/        CSS, JS (htmx), self-hosted fonts, PWA manifest and icons
   auth.py        login, sessions, rate limiting
   security.py    same-origin check and security headers
@@ -159,7 +174,7 @@ python3 -m venv .venv
 ```
 
 Then open http://127.0.0.1:8765 and log in as `demo` / `demo-pass-123`. The script creates a local database in
-`.dev/` with a year of demo reading, so every chart has data.
+`.dev/` with three years of demo reading, so every section has data.
 
 Run the checks:
 
