@@ -1,6 +1,6 @@
 # BookTracker redesign: books as the picture
 
-Date: 2026-12-22. Status: the look of the main screens was approved from mockups; this text awaits approval.
+Date: 2026-12-22. Status: approved, with section 6 added at the owner's request.
 
 Mockups (sample data, open in a browser): `docs/design/redesign/screens.html` (Home, Library, book page, Record) and
 `docs/design/redesign/stats.html` (Stats). They are throwaway drawings, not app code. Where they and this text differ,
@@ -22,7 +22,7 @@ The answer is one real object, the book, drawn small and used to count things. S
 rejected), weekday rhythm (later, once there are enough daily logs), voice recording.
 
 **Failures even if everything works:** bright colour or glow; a screen of flat empty boxes; "super speeds"; made-up
-daily data; losing a feature that exists today.
+daily data; losing a feature that exists today; showing someone a statistic they have no real data for.
 
 ## 2. Approaches
 
@@ -103,7 +103,7 @@ When; Save. The timer and its forgotten-timer prompt stay. With retellings off t
 option is left out until voice works; its place is above the text box.
 
 ### Stats
-Year tabs and All time, then in this order. A section with nothing to show is left out.
+Year tabs and All time, then in this order. Section 6 says when each one appears.
 1. **Books finished,** compared with last year in books and pages, as monthly piles. All time: one pile per year.
 2. **Reading days:** 14 weeks of day books and the streak. Only days logged in the app.
 3. **How fast you read:** pages an hour, a column chart of small books, earlier years, fiction against non-fiction, hours.
@@ -111,16 +111,15 @@ Year tabs and All time, then in this order. A section with nothing to show is le
 5. **Books you couldn't put down:** top four by pages a day from start to finish, for books read over 2 days or more.
 6. **Your books are getting longer / shorter / about the same:** average pages per finished book, last three years.
 7. **The book you've written:** all retelling words at 300 words a page, drawn as a book with the owner's display name.
-   Hidden when retellings are off.
 8. **Authors you lived with:** top four by pages, as spines. Counts the first listed author only, because some imported
    books list translators as authors.
 9. **Fiction and non-fiction,** as rows of small books.
-10. **Your five-star books,** as covers. Replaces the ratings chart. With none, the highest-rated ones.
+10. **Your five-star books,** as covers. Replaces the ratings chart.
 11. **Series** and what's next, as now.
 12. **All your pages, stacked:** one line, at 0.05 mm a page. Always all time.
 
-**Speed rules:** keep today's: only reads that have both pages and time, only 5 to 150 pages an hour, and at least three
-of them. It shows only when reading time is turned on in Preferences. Books left out are counted in a note.
+**Speed rules:** keep today's: only reads or sessions that have both pages and time, and only 5 to 150 pages an hour.
+Finished books left out are counted in a note.
 
 ### Everything else
 Account, Add and Edit book, Start, Edit session, Admin, sign-in, join and reset get the same colours, type and controls,
@@ -130,17 +129,49 @@ with no change to what they do.
 Content is centred, at most 1080 px wide, with the same bar. Home: shelf across the top, current book and month side by
 side. Library: as many covers as fit. Stats: two columns. The book page and Record stay one column, at most 680 px.
 
-## 6. Privacy
+## 6. Only show what's real
+
+This matters most: people use the app differently. Some never time their reading, some never write retellings, some
+don't rate. A statistic appears only when that person has enough real data for it. Otherwise the whole section is gone:
+no zero, no dash, no empty chart, no "turn this on" message. The minimum is checked for the year being viewed.
+
+| Statistic | Appears when |
+|---|---|
+| Books finished | 1 finished book. The comparison needs a finished book last year too |
+| Reading days | 1 day logged in the app. The streak shows from 2 days |
+| How fast you read | Reading time is on, and 3 timed reads or sessions that pass the speed rules |
+| - the column of books | 5 timed finished books |
+| - each earlier year; fiction against non-fiction | 3 timed entries in that year; 3 of each kind |
+| - hours | Any recorded time, with reading time on |
+| Pages a day | Any pages in the year |
+| Books you couldn't put down | 3 books with pages and both dates, read over 2 days or more |
+| Your books are getting longer | 2 years with 3 finished books that have page counts |
+| The book you've written | Retellings are on, and 3 000 words in total (10 pages) |
+| Authors you lived with | 5 finished books with an author and pages, and one author read at least twice |
+| Fiction and non-fiction | At least one finished book of each |
+| Your five-star books | 3 five-star books |
+| Series | 1 series with a finished book |
+| All your pages, stacked | 1 000 pages in total |
+
+- **Home:** each of the three numbers follows the same idea: pages and pages a day need pages this year, and days in a
+  row needs 2. With none of them, the month takes the full width.
+- **Library and book page:** no stars without a rating, no progress line without progress, no expected finish without a
+  pace, no Story without retellings.
+- **Someone new** sees one line on Stats: "Finish a book or log a few days, and your stats appear here."
+- Turning retellings or reading time off hides their statistics everywhere at once and deletes nothing, as now.
+
+## 7. Privacy
 
 The repository is public. No real reading history, titles from it, or names go into mockups, tests, fixtures or
 screenshots.
 
-## 7. Left to the builder
+## 8. Left to the builder
 
 Template structure, SVG details, exact spacing within the mockups' look, and how titles are shortened on spines.
 
-## 8. Done when
+## 9. Done when
 
-- All existing tests pass, updated only where markup changed; new tests cover the rules in sections 4 and 5.
+- All existing tests pass, updated only where markup changed; new tests cover the rules in sections 4, 5 and 6, including
+  each minimum just below and exactly at its limit.
 - Checked in a browser at 375 × 667, 390 × 844 and 1280 wide, with: no books, no goal, goal passed, 60 books in a year,
-  no page counts, retellings off, and time tracking off.
+  no page counts, retellings off, time tracking off, and a brand-new account.
