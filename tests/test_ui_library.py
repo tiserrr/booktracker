@@ -1,9 +1,12 @@
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 
 from app import models
+from app.domain import preferences
 from app.ui.format import fmt_duration, progress_label
 from tests.factories import make_book, make_read, make_series, make_session
 
@@ -381,21 +384,106 @@ def test_book_page_rating_and_nothing_without_data(auth_client, db, user):
     assert 'class="progress' not in html and "finish around" not in html and "% read" not in html
 
 
-def test_progress_that_rounds_to_zero_is_no_progress(auth_client, db, user):
-    long = make_book(db, user, title="Long", total_pages=1000)
-    make_session(db, user, make_read(db, user, long, started_on=date(2026, 12, 1)), date(2026, 12, 2), progress=4)
+def _status(client, book) -> str:
+    """The book page's status section, down to its buttons."""
+    html = client.get(f"/books/{book.id}").text
+    status = html.split('class="status"', 1)[1].split("</section>", 1)[0].split('class="actions"', 1)[0]
+    return " ".join(status.split())
+
+
+def test_no_progress_is_said_only_when_nothing_is_logged(auth_client, db, user):
     zero = make_book(db, user, title="Zero", total_pages=300)
     make_session(db, user, make_read(db, user, zero), date(2026, 12, 2), progress=0)
+    fresh = make_book(db, user, title="Fresh", total_pages=300)
+    make_read(db, user, fresh)
     _commit(db)
-    cards = _cards(auth_client.get("/library").text)
-    assert _caption(cards["Long"]) == "" and _caption(cards["Zero"]) == ""
-    for book in (long, zero):
-        html = auth_client.get(f"/books/{book.id}").text
-        status = html.split('class="status"', 1)[1].split("</section>", 1)[0]
+    assert _caption(_cards(auth_client.get("/library").text)["Zero"]) == ""
+    for book in (zero, fresh):
+        status = _status(auth_client, book)
         assert "no progress logged yet" in status
         for absent in ("0%", "p. ", 'class="progress', "a day", "finish around"):
             assert absent not in status
     assert "p. 0–0" not in auth_client.get(f"/books/{zero.id}").text
+
+
+@pytest.mark.parametrize(("totals", "progress"), [({"total_pages": 1084}, 4), ({}, 57)])
+def test_position_without_a_percentage(auth_client, db, user, totals, progress):
+    book = make_book(db, user, title="Long", **totals)
+    read = make_read(db, user, book, started_on=date(2026, 12, 1))
+    make_session(db, user, read, date(2026, 12, 2), progress=progress)
+    _commit(db)
+    assert _caption(_cards(auth_client.get("/library").text)["Long"]) == ""
+    status = _status(auth_client, book)
+    assert f"<p>p. {progress}</p>" in status
+    for absent in ("no progress", "%", 'class="progress'):
+        assert absent not in status
+    read.status = "paused"
+    _commit(db)
+    status = _status(auth_client, book)
+    assert f"p. {progress} <span" in status and "· Paused" in status
+
+
+def test_slow_start_keeps_pace_and_finish_date(auth_client, db, user, monkeypatch):
+    monkeypatch.setattr(preferences, "_now", lambda: datetime(2026, 12, 8, 18, tzinfo=UTC))
+    book = make_book(db, user, total_pages=1084)
+    read = make_read(db, user, book, started_on=date(2026, 12, 1))
+    make_session(db, user, read, date(2026, 12, 2), progress=2)
+    make_session(db, user, read, date(2026, 12, 7), progress=4)
+    _commit(db)
+    status = _status(auth_client, book)
+    assert "<p>p. 4</p>" in status and "0.4 pages a day · finish around" in status
+
+
+@pytest.mark.parametrize(("unit", "totals", "progress", "line"), [
+    ("pages", {"total_pages": 400}, 100, "25% read · p. 100"),
+    ("percent", {}, 45, "45% read"),
+    ("minutes", {"total_minutes": 520}, 130, "25% read · 2h 10m"),
+    ("minutes", {}, 130, "2h 10m"),
+])
+def test_position_in_each_unit(auth_client, db, user, unit, totals, progress, line):
+    book = make_book(db, user, **totals)
+    make_session(db, user, make_read(db, user, book, unit=unit), date(2026, 12, 2), progress=progress)
+    _commit(db)
+    assert f"<p>{line}</p>" in _status(auth_client, book)
+
+
+@pytest.mark.parametrize(("started", "line"), [
+    (date(2026, 12, 1), ">3 days, from"), (date(2026, 12, 3), ">1 day, from"), (date(2026, 12, 9), None)])
+def test_days_a_finished_book_took(auth_client, db, user, started, line):
+    book = make_book(db, user)
+    make_read(db, user, book, status="finished", started_on=started, finished_on=date(2026, 12, 3))
+    _commit(db)
+    status = _status(auth_client, book)
+    if line:
+        assert line in status
+    else:
+        assert ", from" not in status
+
+
+def test_library_queries_do_not_grow_with_books(auth_client, db, user):
+    def add(n):
+        for i in range(n):
+            book = make_book(db, user, title=f"Book {i}", total_pages=300)
+            make_session(db, user, make_read(db, user, book), date(2026, 12, 2), progress=30)
+        _commit(db)
+
+    def queries():
+        seen = []
+
+        def listen(*args):
+            seen.append(args[2])
+
+        event.listen(Engine, "before_cursor_execute", listen)
+        try:
+            assert "10%" in auth_client.get("/library").text
+        finally:
+            event.remove(Engine, "before_cursor_execute", listen)
+        return len(seen)
+
+    add(1)
+    one = queries()
+    add(9)
+    assert queries() == one
 
 
 def test_book_page_one_filled_button(auth_client, db, user):

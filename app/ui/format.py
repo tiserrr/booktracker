@@ -55,6 +55,11 @@ def fmt_num(v: float | None, digits: int = 0) -> str:
     return f"{v:,.{digits}f}".replace(",", "\u202f")
 
 
+def fmt_short(v: float) -> str:
+    """'0.3', '4.5', '3' or '62': one decimal under 10, and never '0'."""
+    return fmt_num(max(v, .1), 1 if round(v, 1) < 10 else 0).removesuffix(".0")
+
+
 def fmt_date(d: date | None, today: date | None = None) -> str:
     if d is None:
         return ""
@@ -70,10 +75,11 @@ def fmt_pace(pace: float | None, unit: str) -> str:
     if not pace:
         return ""
     if unit == "pages":
-        return f"{pace:.0f} pages a day"
+        number = fmt_short(pace)
+        return f"{number} page{'' if number == '1' else 's'} a day"
     if unit == "percent":
-        return f"{pace:.1f} % a day"
-    return f"{fmt_minutes(pace)} a day"
+        return f"{fmt_short(pace)} % a day"
+    return f"{fmt_minutes(max(pace, 1))} a day"
 
 
 def fmt_rating(r: float | None) -> str:

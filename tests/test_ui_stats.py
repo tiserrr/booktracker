@@ -64,7 +64,9 @@ def test_home_numbers_only_when_real(auth_client, db, user, monkeypatch):
     db.commit()
     found, html = numbers()
     assert found == ["this year", "a day"] and "home-month full" not in html
-    assert "<b>3</b>" in html and "<b>3.0</b>" in html and "pages each day" in html
+    for caption in ("pages\nthis year", "pages\na day"):
+        assert f'<b>3</b> <span class="muted">{caption}</span>' in html
+    assert "pages each day" in html
 
     make_session(db, user, r, date(2026, 12, 7), progress=2)
     db.commit()

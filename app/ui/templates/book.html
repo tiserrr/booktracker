@@ -23,15 +23,17 @@
   {% if read is none %}
     <p class="muted">Not started yet.</p>
   {% elif read.status in ("reading", "paused") %}
-    {% if sm.fraction is not none %}
-    <p>{{ (sm.fraction * 100) | round | int }}% read{% if sm.last is not none %} · {{ sm.last | fmt_value(read.progress_unit) }}{% endif %}{% if read.status == "paused" %} <span class="muted">· Paused</span>{% endif %}</p>
-    <span class="progress progress-lg"><span style="width: {{ (sm.fraction * 100) | round(1) }}%"></span></span>
+    {% if sm.last is not none %}
+    {% set position = sm.last | fmt_value(read.progress_unit) %}
+    <p>{% if sm.fraction is none %}{{ position }}{% else %}{{ (sm.fraction * 100) | round | int }}% read{% if read.progress_unit != "percent" %} · {{ position }}{% endif %}{% endif %}{% if read.status == "paused" %} <span class="muted">· Paused</span>{% endif %}</p>
+    {% if sm.fraction is not none %}<span class="progress progress-lg"><span style="width: {{ (sm.fraction * 100) | round(1) }}%"></span></span>{% endif %}
     {% else %}<p class="muted">{{ "Paused." if read.status == "paused" else "Reading — no progress logged yet." }}</p>{% endif %}
     {% if sm.pace %}<p class="muted small pace">{{ sm.pace | fmt_pace(read.progress_unit) }}{% if sm.eta %} · finish around {{ sm.eta | fmt_date(today) }}{% endif %}</p>{% endif %}
     {% if read.started_on %}<p class="muted small">Started {{ read.started_on | fmt_date(today) }}</p>{% endif %}
   {% elif read.status == "finished" %}
     <p>Finished{% if read.finished_on %} {{ read.finished_on | fmt_date(today) }}{% endif %}{% if read.rating %}, <span class="stars-inline" aria-label="Rated {{ read.rating }} of 5">{{ read.rating | fmt_rating }}</span>{% endif %}</p>
-    {% if read.started_on and read.finished_on %}<p class="muted small">{{ (read.finished_on - read.started_on).days + 1 }} days, from {{ read.started_on | fmt_date(today) }}</p>{% endif %}
+    {% set days = (read.finished_on - read.started_on).days + 1 if read.started_on and read.finished_on else 0 %}
+    {% if days >= 1 %}<p class="muted small">{{ days }} day{{ "" if days == 1 else "s" }}, from {{ read.started_on | fmt_date(today) }}</p>{% endif %}
     <details class="change-date"{% if error %} open{% endif %}>
       <summary>Change finish date</summary>
       <form method="post" action="/reads/{{ read.id }}/finish-date" class="finish-form" data-once>

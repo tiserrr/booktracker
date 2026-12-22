@@ -12,7 +12,7 @@ from app.db import get_db
 from app.domain import insights, stats
 from app.domain.preferences import user_now
 from app.ui import pictures
-from app.ui.format import fmt_minutes, fmt_num
+from app.ui.format import fmt_minutes, fmt_num, fmt_short
 from app.ui.render import render
 
 router = APIRouter()
@@ -74,8 +74,7 @@ def _home_numbers(d: stats.StatsData, today: date) -> list[tuple[str, str]]:
         out.append((fmt_num(streak), "days\nin a row"))
     pace = insights.pages_a_day(d, today.year, today)
     if pace is not None:
-        # One decimal under 10, and never "0.0" for a slow year.
-        out.append((fmt_num(max(pace, .1), 1 if round(pace, 1) < 10 else 0), "pages\na day"))
+        out.append((fmt_short(pace), "pages\na day"))
     return out
 
 
@@ -114,13 +113,8 @@ SAME_LENGTH = .05  # averages closer than this are "about the same length"
 SHARES = {1 / 4: "a quarter", 1 / 3: "a third", 1 / 2: "half", 2 / 3: "two thirds", 3 / 4: "three quarters"}
 
 
-def _number(v: float) -> str:
-    """'0.3', '4.5', '3' or '62': one decimal under 10, and never '0'."""
-    return fmt_num(max(v, .1), 1 if round(v, 1) < 10 else 0).removesuffix(".0")
-
-
 def _amount(v: float, word: str) -> str:
-    number = _number(v)
+    number = fmt_short(v)
     return f"{number} {word}" + ("" if number == "1" else "s")
 
 
@@ -133,13 +127,13 @@ def comparison(books: int, pages: int | None, before: str) -> str:
     """'2 fewer than last year, but 900 more pages'. before is 'last year' or 'in 2024'."""
     if books == 0 and pages == 0:
         return f"As many books and pages as {before}"
-    text = f"{_number(abs(books))} {'more' if books > 0 else 'fewer'} than {before}" if books else f"As many as {before}"
+    text = f"{fmt_short(abs(books))} {'more' if books > 0 else 'fewer'} than {before}" if books else f"As many as {before}"
     if pages is None:
         return text
     if pages == 0:
         return f"{text}, but the same number of pages"
     joint = "and" if books * pages > 0 else "but"
-    return f"{text}, {joint} {_number(abs(pages))} {'more' if pages > 0 else 'fewer'} page{'s' if abs(pages) != 1 else ''}"
+    return f"{text}, {joint} {fmt_short(abs(pages))} {'more' if pages > 0 else 'fewer'} page{'s' if abs(pages) != 1 else ''}"
 
 
 def reading_time(hours: float) -> tuple[str, str]:
@@ -251,15 +245,15 @@ def _speed_section(d: stats.StatsData, year: int | None) -> dict | None:
         note = "Each book sits at its pages an hour."
         if any(nonfiction for _, nonfiction in speed.books):
             note += " Light ones are non-fiction."
-    parts = [(_number(v), f"in {y}") for y, v in speed.earlier]
+    parts = [(fmt_short(v), f"in {y}") for y, v in speed.earlier]
     if speed.fiction is not None:
-        parts += [(_number(speed.fiction), "fiction"), (_number(speed.nonfiction), "non-fiction")]
+        parts += [(fmt_short(speed.fiction), "fiction"), (fmt_short(speed.nonfiction), "non-fiction")]
     left_out = None
     if speed.left_out:
         verbs = ("has", "is") if speed.left_out == 1 else ("have", "are")
         left_out = (f"{_amount(speed.left_out, 'finished book')} {verbs[0]} no usable speed "
                     f"and {verbs[1]} left out.")
-    return {"note": note, "overall": _number(speed.overall), "parts": parts, "left_out": left_out,
+    return {"note": note, "overall": fmt_short(speed.overall), "parts": parts, "left_out": left_out,
             "picture": pictures.speed_columns(speed.books) if speed.books else None}
 
 
@@ -287,9 +281,9 @@ def _written_section(d: stats.StatsData, year: int | None, today: date, name: st
     note = _amount(words, "word")
     now = stats.retelling_stats(d, year).words_total if year else 0
     if now:
-        note += f", {'all' if now == words else _number(now)} of them{_period(year, today)}"
+        note += f", {'all' if now == words else fmt_short(now)} of them{_period(year, today)}"
     title = "Перекази" if d.prefs.retelling_language == "uk" else "Retellings"
-    return {"pages": _number(pages), "note": note, "picture": pictures.written_book(name, span, pages, title)}
+    return {"pages": fmt_short(pages), "note": note, "picture": pictures.written_book(name, span, pages, title)}
 
 
 def _authors_section(d: stats.StatsData, year: int | None, today: date) -> dict | None:
@@ -340,7 +334,7 @@ def stats_page(request: Request, year: str | None = None, user: models.User = De
         "speed": _speed_section(d, sel),
         "time": hours and reading_time(hours),
         "pages": _pages_section(d, sel, today),
-        "turners": [(d.book(r), f"{_amount(d.book(r).total_pages, 'page')} in {_amount(days, 'day')}", _number(pace))
+        "turners": [(d.book(r), f"{_amount(d.book(r).total_pages, 'page')} in {_amount(days, 'day')}", fmt_short(pace))
                     for r, days, pace in insights.page_turners(d, sel)],
         "lengths": lengths and {"heading": lengths_heading(lengths, sel, today),
                                 "picture": pictures.length_spines(lengths)},

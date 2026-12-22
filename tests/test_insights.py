@@ -246,8 +246,6 @@ def test_stack_absorbs_only_float_error(load, log, pages, shown):
     assert (insights.stack_metres(load()) is not None) == shown
 
 
-# --- books you couldn't put down ----------------------------------------------
-
 def test_page_sources(load, log, finish):
     assert insights.page_sources(load()) == (False, False)
     log(10)
@@ -269,6 +267,8 @@ def test_first_year_of_pages(load, log, finish):
     finish(year=Y - 2, source="bookmory")
     assert insights.first_year_of_pages(load()) == Y - 2
 
+
+# --- books you couldn't put down ----------------------------------------------
 
 def test_page_turners_minimum(load, finish):
     finish(1, days=2)
