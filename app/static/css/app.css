@@ -279,7 +279,7 @@ legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: 6px;
 /* ---- Record: the words get most of the screen. ---- */
 .record-page { max-width: 724px; }
 .record-page .page-head { margin-bottom: 12px; }
-.record-form .alert { margin-bottom: 8px; }
+.record-form .alert, .record-form .notice { margin-bottom: 8px; }
 /* A book: small cover, serif title, one line under it. Also heads the Start page. */
 .pick { display: flex; align-items: center; gap: 14px; margin: 0; color: var(--ink); }
 .pick .cover-sm { width: 52px; height: 78px; }

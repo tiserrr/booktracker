@@ -17,10 +17,13 @@ from app.domain.ownership import NotFound
 from app.domain.preferences import PrefsIn, get_prefs, update_prefs, user_today
 from app.domain.progress import last_progress
 from app.domain.sessions import SessionIn
+from app.ui.format import fmt_duration
 from app.ui.render import render, timer_state
 from app.ui.when import WhenError, parse_when
 
 router = APIRouter()
+
+TYPED_FIELDS = ("progress_end", "progress_h", "progress_m", "retelling_text", "duration_minutes", "when", "on")
 
 
 def _reading(db: Session, user: models.User) -> list[models.Read]:
@@ -48,13 +51,16 @@ def _position(read: models.Read) -> float | None:
     return (read.start_value if last is None else last) or None
 
 
-def _page(request, db, user, *, selected_id=None, duration=None, values=None, error=None, status_code=200):
+def _page(request, db, user, *, selected_id=None, duration=None, values=None, error=None, notice=None,
+          status_code=200):
     reads = _reading(db, user)
-    selected = next((r for r in reads if r.id == selected_id), None) or _last_used(db, user, reads)
+    by_id = {r.id: r for r in reads}
+    timer = timer_state(db, user, get_prefs(db, user))
+    selected = by_id.get(selected_id) or by_id.get(timer and timer["read_id"]) or _last_used(db, user, reads)
     return render(request, db, user, "record.html", "record", status_code=status_code,
                   reads=reads, selected=selected, stopped={r.id: _position(r) for r in reads},
                   duration_minutes=round(duration / 60) if duration else None,
-                  values=values or {}, error=error)
+                  values=values or {}, error=error, notice=notice, has_record_form=bool(reads))
 
 
 @router.get("/record", response_class=HTMLResponse)
@@ -79,8 +85,9 @@ def _float(v) -> float | None:
 async def save(request: Request, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     prefs = get_prefs(db, user)
     form = await request.form()
-    values = {k: form.get(k) or "" for k in ("progress_end", "progress_h", "progress_m", "retelling_text",
-                                             "duration_minutes", "when", "on")}
+    values = {k: form.get(k) or "" for k in TYPED_FIELDS}
+    if form.get("timer"):
+        return _timer_button(request, db, user, form, values)
     read_id = None
     try:
         read_id = int(form.get("read_id") or 0)
@@ -122,6 +129,65 @@ async def save(request: Request, user: models.User = Depends(current_user), db: 
 
 
 # ---- timer controls ------------------------------------------------------------------
+
+def _timer_button(request: Request, db: Session, user: models.User, form, values: dict):
+    """A timer button on the Record page. It sends the whole form, so the page comes back with all of it."""
+    try:
+        chosen = int(form.get("read_id") or 0)
+    except ValueError:
+        chosen = 0
+    action, now = form.get("timer"), timer_domain._now()
+    state = timer_state(db, user, get_prefs(db, user))
+    notice = error = None
+    if not get_prefs(db, user).track_reading_time:
+        pass  # turned off since the page was opened
+    elif action == "start":
+        try:
+            timer_domain.start_timer(db, user, chosen, now)
+        except NotFound:
+            error = "Choose a book to time"
+        except timer_domain.TimerConflict:
+            pass  # already running: just show it
+    elif state is None:
+        pass  # stopped elsewhere since the page was opened
+    elif action == "pause":
+        timer_domain.pause_timer(db, user, now)
+    elif action == "resume":
+        timer_domain.resume_timer(db, user, now)
+    elif action == "discard":
+        timer_domain.discard_timer(db, user)
+    elif action == "stop":
+        read_id, seconds = timer_domain.stop_timer(db, user, now)
+        minutes = round(seconds / 60)
+        timed = f"{fmt_duration(minutes * 60) or '0 min'} timed for {state['book'].title}"
+        if values["duration_minutes"].strip():
+            notice = f"Timer stopped: {timed}. The minutes you typed are kept."
+        else:
+            values["duration_minutes"] = str(minutes)
+            if read_id != chosen:
+                notice = f"Timer stopped: {timed}, not for the book chosen here."
+    elif action == "save":
+        s = _save_timer(db, user, state)
+        typed = any(v.strip() for k, v in values.items() if k != "when")
+        if s is not None and not typed:
+            return RedirectResponse(f"/books/{s.read.book_id}?saved=1", status_code=303)
+        if s is not None:
+            notice = f"Saved {fmt_duration(s.duration_seconds)} for {s.read.book.title}."
+    return _page(request, db, user, selected_id=chosen, values=values, error=error, notice=notice)
+
+
+def _save_timer(db: Session, user: models.User, state: dict) -> models.ReadingSession | None:
+    """Stop the timer into a time-only session dated the day it started. None if no time had passed."""
+    read_id, seconds = timer_domain.stop_timer(db, user, timer_domain._now())
+    if seconds <= 0:
+        return None
+    s, _ = sessions.create_session(db, user, SessionIn(read_id=read_id, date=state["started_on"],
+                                                       duration_seconds=seconds))
+    return s
+
+
+# The routes below serve the forgotten-timer dialog on every other page (stop, save, discard),
+# and Record pages opened before the buttons above existed (start, pause, resume).
 
 def _tracking(user: models.User = Depends(current_user), db: Session = Depends(get_db)) -> models.User:
     if not get_prefs(db, user).track_reading_time:
@@ -183,10 +249,8 @@ def timer_save(user: models.User = Depends(_tracking), db: Session = Depends(get
     state = timer_state(db, user, prefs)
     if state is None:
         return RedirectResponse("/record", status_code=303)
-    read_id, seconds = timer_domain.stop_timer(db, user, timer_domain._now())
-    if seconds > 0:
-        s, _ = sessions.create_session(db, user, SessionIn(read_id=read_id, date=state["started_on"],
-                                                           duration_seconds=seconds))
+    s = _save_timer(db, user, state)
+    if s is not None:
         return RedirectResponse(f"/books/{s.read.book_id}?saved=1", status_code=303)
     return RedirectResponse("/record", status_code=303)
 
