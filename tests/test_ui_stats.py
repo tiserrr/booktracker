@@ -544,7 +544,33 @@ def test_seed_demo_creates_a_year_of_reading(db, user):
     from app.demo import seed_demo
     seed_demo(db, user, date(2026, 12, 8))
     finished = db.query(models.Read).filter_by(user_id=user.id, status="finished").all()
-    assert 20 <= len(finished) <= 30
-    assert all(r.finished_on.year == 2026 for r in finished)
+    assert 20 <= sum(r.finished_on.year == 2026 for r in finished) <= 30
+    assert {r.finished_on.year for r in finished} == {2024, 2025, 2026}
+    assert all(r.rating for r in finished)
     assert db.query(models.Read).filter_by(user_id=user.id, status="reading").count() >= 2
     assert db.query(models.ReadingSession).filter_by(user_id=user.id).count() > 30
+
+
+@pytest.mark.parametrize("today", [date(2026, 12, 8), date(2027, 1, 5), date(2028, 3, 1)])
+def test_seed_demo_fills_stats_with_believable_data(db, user, today):
+    from app import models
+    from app.demo import seed_demo
+    from app.domain import insights, stats
+    seed_demo(db, user, today)
+    last = db.query(models.ReadingSession).filter_by(user_id=user.id).all()
+    assert all(s.date <= today for s in last)
+    d = stats.load_stats_data(db, user)
+    for r in d.reads:
+        before = 0
+        for s in sorted(d.sessions.get(r.id, []), key=lambda s: (s.date, s.id)):
+            if s.duration_seconds:
+                assert 15 <= (s.progress_end - before) * 3600 / s.duration_seconds <= 80
+            before = s.progress_end
+    if today.month < 12:
+        return
+    assert insights.speed(d, today.year).books and insights.speed(d, today.year).earlier
+    assert insights.days_in_row(d, today) and insights.pages_a_day(d, today.year, today)
+    assert insights.page_turners(d, today.year) and insights.book_lengths(d, today.year)
+    assert insights.written_pages(d) and insights.top_authors(d, today.year)
+    assert insights.kinds(d, today.year) and insights.five_stars(d, today.year)
+    assert insights.compared(d, today.year) and insights.stack_metres(d)
