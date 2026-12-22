@@ -139,11 +139,17 @@ def _read(db, user, book, started: date, ended: date, rnd, *, upto: float = 1, f
     weights = [rnd.uniform(.6, 1.4) for _ in stops]
     speed = pace * (rnd.uniform(32, 52) if book.kind == "fiction" else rnd.uniform(22, 34))  # pages an hour
     sentences = STORY if book.kind == "fiction" else IDEAS
+    deck: list[str] = []  # so a sentence comes back only after all the others
     page = done = 0
     for d, weight in zip(stops, weights):
         done += weight
         previous, page = page, round(target * done / sum(weights))
-        text = " ".join(rnd.sample(sentences, rnd.randint(3, 5))) if rnd.random() < .45 else None
+        text = None
+        if rnd.random() < .45:
+            count = rnd.randint(3, 5)
+            if len(deck) < count:
+                deck += rnd.sample([x for x in sentences if x not in deck], len(sentences) - len(deck))
+            text, deck = " ".join(deck[:count]), deck[count:]
         timed = rnd.random() < .6 and page > previous
         seconds = 60 * max(1, round((page - previous) / (speed * rnd.uniform(.9, 1.1)) * 60)) if timed else None
         create_session(db, user, SessionIn(read_id=read.id, date=started + timedelta(days=d), progress_end=page,
