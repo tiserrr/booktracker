@@ -58,6 +58,11 @@ def _date(d: date) -> str:
     return f"{d.day} {d:%B}"
 
 
+def _whole(pages: float) -> int:
+    """Rounded down, so the number never belongs to the next colour; a day with reading shows at least 1."""
+    return max(1, int(pages))
+
+
 def _svg(w: float, h: float, label: str, body: str, cls: str, fluid: bool = True) -> str:
     style = "display:block" + (";max-width:100%;height:auto" if fluid else "")
     return (f'<svg class="{cls}" width="{_n(w)}" height="{_n(h)}" viewBox="0 0 {_n(w)} {_n(h)}" style="{style}" '
@@ -87,7 +92,9 @@ def _shading(stops: list[tuple[float, str, float]]) -> tuple[str, str]:
 
 
 def _spine_shading() -> tuple[str, str]:
-    return _shading([(0, "#000", .25), (.2, "#fff", .16), (.4, "#fff", 0), (.65, "#000", 0), (1, "#000", .2)])
+    # Bright only at the very edge: from 8 % to 82 % there may be letters, which need their contrast.
+    return _shading([(0, "#000", .2), (.04, "#fff", .22), (.08, "#fff", .035), (.4, "#fff", 0), (.6, "#000", 0),
+                     (.82, "#000", .07), (1, "#000", .22)])
 
 
 def _cover_shading() -> tuple[str, str]:
@@ -123,7 +130,7 @@ def _cut(text: str, room: float, size: float) -> str:
 
 
 def _outline(x: float, y: float, w: float, h: float, dark: bool = False) -> str:
-    inset, colour, stroke = (1, INK, 1.6) if dark else (.5, "#D3D4D5", 1)
+    inset, colour, stroke = (1, INK, 1.6) if dark else (.5, LINE, 1)
     return _rect(x + inset, y + inset, w - 2 * inset, h - 2 * inset, "none",
                  f' rx="1.5" stroke="{colour}" stroke-width="{stroke}"')
 
@@ -180,10 +187,10 @@ def shelf(books: list[models.Book], goal: int | None, width: int = WIDTH) -> str
         spine = (_rect(x, base - h, w, h, colour, ' rx="1.5"', cls="spine-book")
                  + _rect(x, base - h, w, h, fill, ' rx="1.5"'))
         if w >= TITLE_MIN:
-            title, room = " ".join(b.title.split()), h - 12
+            title, title_room = " ".join(b.title.split()), h - 12
             size = min(13.0, 8.5 + (w - TITLE_MIN) * .15)
-            size = max(8.5, min(size, room / max(.1, _text_width(title, 1))))  # smaller before cut
-            title = _cut(title, room, size)
+            size = max(8.5, min(size, title_room / max(.1, _text_width(title, 1))))  # smaller before cut
+            title = _cut(title, title_room, size)
             spine += (f'<text transform="translate({_n(x + w / 2)} {_n(base - h / 2)}) rotate(90)" y="{_n(size * .32)}" '
                       f'text-anchor="middle" {SERIF} font-size="{_n(size)}" fill="{text_on(colour)}">'
                       f"{escape(title)}</text>")
@@ -196,8 +203,8 @@ def shelf(books: list[models.Book], goal: int | None, width: int = WIDTH) -> str
         left = x + (gap_margin if n else .75)
         right, top = total - .75, 24
         body.append(f'<path d="M{_n(left)} {base}V{top + 3}Q{_n(left)} {top} {_n(left + 3)} {top}H{_n(right - 3)}'
-                    f'Q{_n(right)} {top} {_n(right)} {top + 3}V{base}" fill="none" stroke="#A9ABAE" '
-                    'stroke-width="1.5" stroke-dasharray="4 3"/>')
+                    f'Q{_n(right)} {top} {_n(right)} {top + 3}V{base}" fill="none" stroke="{MUTED}" '
+                    'stroke-width="1.5" stroke-dasharray="4 3" opacity=".6"/>')
         cx, cy, text = (left + right) / 2, (top + base) / 2, f"{to_go} to go"
         turn = "" if right - left >= _text_width(text, 12.5) + 6 else f' transform="rotate(90 {_n(cx)} {_n(cy)})"'
         body.append(_label(cx, cy + 4, text, 12.5, extra=turn))
@@ -230,7 +237,7 @@ def month_books(days: list[DayBook], today: date) -> str:
             level = day_level(entry.pages)
             cell = _day_book(x, y, w, h, level)
             if entry.pages:
-                number = fmt_num(max(1, round(entry.pages)))
+                number = fmt_num(_whole(entry.pages))
                 size = 12.5 if len(number) < 4 else 9
                 cell += _label(x + w / 2 + 2.5, y + h / 2 + 4, number, size, text_on(DAY_LEVELS[level - 1]),
                                ' font-weight="600"')
@@ -261,11 +268,19 @@ def week_books(days: list[DayBook], today: date) -> str:
         cell = _outline(x, y, w, h, dark=True) if is_today else _day_book(x, y, w, h, day_level(d.pages) if read else 0)
         tip = _date(d.day)
         if read:
-            tip += f": {_count(max(1, round(d.pages)), 'page')}" if d.pages else ": read"
+            tip += f": {_count(_whole(d.pages), 'page')}" if d.pages else ": read"
         body.append(f'<g class="{"today" if is_today else "day"}"><title>{tip}</title>{cell}</g>')
     columns = (last - monday).days // 7 + 1
     label = f"Read on {read_days} of {_count(len(days), 'day')}, {_date(first)} to {_date(last)} {last.year}"
     return _svg((columns - 1) * step + w, 6 * pitch + h, label, "".join(body), "week-books")
+
+
+def day_legend() -> str:
+    """What the colours of the day books mean."""
+    books = "".join(_day_book(76 + i * 20, 0, 15, 17, i + 1) for i in range(4))
+    start = ' style="text-anchor:start"'
+    words = _label(0, 13, "Few pages", 13.5, extra=start) + _label(161, 13, "100 or more", 13.5, extra=start)
+    return _svg(250, 18, "Darker means more pages, from a few to 100 or more", words + books, "day-legend")
 
 
 # ---- piles and rows ------------------------------------------------------------------
@@ -338,6 +353,7 @@ def speed_columns(speeds: list[tuple[float, bool]]) -> str:
             break
         abreast += 1
     base = rows * pitch
+    every = math.ceil((_text_width(str(high * 10), 11.5) + 6) / slot)
     body = []
     for k in range(low, high + 1):
         cx = (k - low + .5) * slot
@@ -346,7 +362,8 @@ def speed_columns(speeds: list[tuple[float, bool]]) -> str:
         for i, nonfiction in enumerate(sorted(bins.get(k, []))):
             body.append(_small_book(left + i % abreast * (w + 1.5), base - (i // abreast + 1) * pitch + 1, w, h,
                                     DAY_LEVELS[1 if nonfiction else 3]))
-        body.append(_label(cx, base + 19, str(k * 10), 11.5 if slot > 26 else 10))
+        if k % every == 0:
+            body.append(_label(cx, base + 19, str(k * 10)))
     body.append(_rect(0, base + .5, WIDTH, 1.5, INK))
     fastest, slowest = max(s for s, _ in speeds), min(s for s, _ in speeds)
     label = f"{_count(len(speeds), 'book')} by pages an hour, from {round(slowest)} to {round(fastest)}"
@@ -412,7 +429,7 @@ def month_pages(data: list[MonthPages]) -> str:
             body.append(_tip(tip, _rect(cx - w / 2, base - h, w, h, colour, f' rx="{_n(min(2.0, h / 2))}"')))
         body.append(_label(cx, base + 18, name[0]))
     body.append(_rect(0, base, WIDTH, 1, LINE))
-    label = f"Pages each month, {fmt_num(sum(totals))} in total"
+    label = f"Pages each month, {fmt_num(max(1, round(sum(totals))) if peak else 0)} in total"
     if peak:
         label += f", most in {date(2000, data[totals.index(peak)].month, 1):%B}"
     return _svg(WIDTH, base + 23, label, "".join(body), "month-pages")

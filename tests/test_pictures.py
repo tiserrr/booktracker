@@ -1,5 +1,6 @@
 import re
 from datetime import date, timedelta
+from itertools import pairwise
 
 import pytest
 
@@ -54,6 +55,29 @@ def _contrast(a, b):
 def test_text_on_books_is_readable():
     for colour in pic.SPINES + pic.DAY_LEVELS:
         assert _contrast(colour, pic.text_on(colour)) >= 4.5, colour
+
+
+def _shaded(colour, stops, at):
+    """The colour of a spine at `at` (0 to 1 across it) under its shading."""
+    (x0, c0, o0), (x1, c1, o1) = next((a, b) for a, b in pairwise(stops) if a[0] <= at <= b[0])
+    t = (at - x0) / (x1 - x0)
+    grey, opacity = (c0 + (c1 - c0) * t) * 255, o0 + (o1 - o0) * t
+    return "#" + "".join(f"{round(int(colour[i:i + 2], 16) * (1 - opacity) + grey * opacity):02X}" for i in (1, 3, 5))
+
+
+@pytest.mark.parametrize("draw", [lambda: pic.shelf(books(1), None), lambda: pic.length_spines([(2026, 300)])])
+def test_titles_stay_readable_under_the_shading(draw):
+    stops = [(float(x), {"#000": 0, "#fff": 1}[c], float(o)) for x, c, o in
+             re.findall(r'<stop offset="([\d.]+)" stop-color="(#\w+)" stop-opacity="([\d.]+)"', draw())]
+    # On the narrowest titled spine (11 px, 8.5 px type) letters reach from 8 % to 82 % of the width.
+    for colour in pic.SPINES:
+        for at in range(8, 83):
+            assert _contrast(_shaded(colour, stops, at / 100), pic.text_on(colour)) >= 4.5, (colour, at)
+
+
+def test_only_palette_greys():
+    for svg in (pic.shelf([], 24), pic.month_books([], TODAY)):
+        assert "#D3D4D5" not in svg and "#A9ABAE" not in svg
 
 
 def test_shelf_gap():
@@ -131,6 +155,20 @@ def test_month_books():
     assert 'class="today"' not in read_today
 
 
+def test_page_numbers_never_contradict_their_colour():
+    days = [DayBook(date(2026, 12, 3), True, 19.6), DayBook(date(2026, 12, 4), True, .7)]
+    svg = pic.month_books(days, TODAY)
+    assert "19" in drawn_text(svg) and "20" not in re.findall(r'font-weight="600">(\d+)<', svg)
+    for picture in (svg, pic.week_books(days, TODAY)):
+        assert "<title>3 December: 19 pages</title>" in picture and "<title>4 December: 1 page</title>" in picture
+
+
+def test_day_legend():
+    svg = pic.day_legend()
+    assert drawn_text(svg) == ["Few pages", "100 or more"]
+    assert all(svg.count(f'fill="{c}"') == 1 for c in pic.DAY_LEVELS)
+
+
 def test_month_books_starts_on_monday_and_keeps_its_height():
     five, six, four = (pic.month_books([], d) for d in (TODAY, date(2026, 8, 20), date(2027, 2, 3)))
     assert size(five) == size(six) == size(four)
@@ -168,6 +206,7 @@ def test_speed_columns():
     assert svg.count(f'fill="{pic.DAY_LEVELS[3]}"') == 2 and svg.count(f'fill="{pic.DAY_LEVELS[1]}"') == 1
     assert {"30", "40"} <= set(drawn_text(svg))
     assert size(pic.speed_columns([(52, False)] * 200))[1] <= 190
+    assert drawn_text(pic.speed_columns([(5, False), (150, False)])) == [str(k) for k in range(0, 160, 20)]
 
 
 def test_author_and_length_spines():
@@ -185,6 +224,11 @@ def test_month_pages_darkens_the_biggest_month():
     assert "<title>Nov: 1\u202f100 pages</title>" in svg and "<title>Dec: 50 pages, some estimated</title>" in svg
 
 
+def test_month_pages_never_says_zero_when_something_was_read():
+    svg = pic.month_pages([MonthPages(m, .3 if m == 1 else 0) for m in range(1, 13)])
+    assert "Pages each month, 1 in total" in svg
+
+
 def test_written_book():
     svg = pic.written_book("<Reader>", "2024 to 2026", title="Перекази")
     assert {"Перекази", "&lt;Reader&gt;", "2024 to 2026"} <= set(drawn_text(svg))
@@ -195,6 +239,7 @@ PICTURES = {
     "shelf": lambda: [pic.shelf([], None), pic.shelf([], 24), pic.shelf(books(1), 1000), pic.shelf(books(90), 100)],
     "month_books": lambda: [pic.month_books([], TODAY)],
     "week_books": lambda: [pic.week_books([], TODAY), pic.week_books([DayBook(TODAY, False, None)], TODAY)],
+    "day_legend": lambda: [pic.day_legend()],
     "piles": lambda: [pic.piles([]), pic.piles([("2026", [])]), pic.piles([("2026", [book(1, None)])])],
     "row_of_books": lambda: [pic.row_of_books(0, "#23415F"), pic.row_of_books(1, "#23415F")],
     "speed_columns": lambda: [pic.speed_columns([]), pic.speed_columns([(5, True), (150, False)])],
