@@ -329,8 +329,8 @@ class TimeStats:
     pages_per_hour: float | None
 
 
-def _speed_entries(d: StatsData, year: int | None) -> list[tuple[float, float]]:
-    """(pages, hours) pairs that qualify for the speed figure."""
+def _timed_entries(d: StatsData) -> list[tuple[models.Read, date, float, float]]:
+    """(read, day, pages, hours) for every session or imported read that has both, at a believable speed."""
     out = []
     for r in d.reads:
         if r.progress_unit == "pages":
@@ -338,29 +338,40 @@ def _speed_entries(d: StatsData, year: int | None) -> list[tuple[float, float]]:
             deltas = session_deltas(r, sessions)
             for s in sessions:
                 delta = deltas.get(s.id)
-                if delta and s.duration_seconds and _in(s.date, year):
-                    out.append((delta, s.duration_seconds / 3600))
+                if delta and s.duration_seconds:
+                    out.append((r, s.date, delta, s.duration_seconds / 3600))
         book = d.book(r)
         if (r.source != "app" and r.status == "finished" and book.total_pages and r.imported_time_seconds
-                and _in(r.finished_on, year)):
-            out.append((book.total_pages, r.imported_time_seconds / 3600))
-    return [(p, h) for p, h in out if SPEED_MIN <= p / h <= SPEED_MAX]
+                and r.finished_on):
+            out.append((r, r.finished_on, book.total_pages, r.imported_time_seconds / 3600))
+    return [e for e in out if SPEED_MIN <= e[2] / e[3] <= SPEED_MAX]
+
+
+def _speed_entries(d: StatsData, year: int | None) -> list[tuple[float, float]]:
+    """(pages, hours) pairs that qualify for the speed figure."""
+    return [(pages, hours) for _, day, pages, hours in _timed_entries(d) if _in(day, year)]
 
 
 def time_stats(d: StatsData, year: int | None) -> TimeStats:
+    """Hours are timed sessions plus the time imported with finished reads, counted in the month they finished.
+
+    The two never overlap: an import brings one total per read and no timed sessions, so any timed session was
+    logged here afterwards. The average is of sessions only.
+    """
     per_month = [0.0] * 12
-    durations = []
-    for _, s in d.all_sessions():
-        if s.duration_seconds and _in(s.date, year):
-            durations.append(s.duration_seconds)
-            per_month[s.date.month - 1] += s.duration_seconds / 3600
+    durations = [(s.date, s.duration_seconds) for _, s in d.all_sessions()
+                 if s.duration_seconds and _in(s.date, year)]
+    imported = [(r.finished_on, r.imported_time_seconds) for r in _finished(d, year) if r.imported_time_seconds]
+    for day, seconds in durations + imported:
+        per_month[day.month - 1] += seconds / 3600
+    in_sessions = sum(seconds for _, seconds in durations)
     entries = _speed_entries(d, year)
     speed = None
     if len(entries) >= SPEED_MIN_ENTRIES:
         speed = round(sum(p for p, _ in entries) / sum(h for _, h in entries), 1)
     return TimeStats(
         [round(h, 2) for h in per_month] if year is not None else [],
-        round(sum(durations) / 3600, 2),
-        round(sum(durations) / len(durations) / 60, 1) if durations else None,
+        round((in_sessions + sum(seconds for _, seconds in imported)) / 3600, 2),
+        round(in_sessions / len(durations) / 60, 1) if durations else None,
         speed,
     )

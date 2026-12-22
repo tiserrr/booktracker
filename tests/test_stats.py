@@ -184,6 +184,26 @@ def test_time_stats_hours_and_avg(db, user):
     assert ts.hours_per_month[5] == 1.5 and ts.avg_session_minutes == 45.0
 
 
+def test_hours_include_imported_time(db, user):
+    _timed(db, user, [(30, 3600)])
+    b = make_book(db, user, total_pages=100, source="bookmory")
+    make_read(db, user, b, status="finished", started_on=date(Y, 2, 20), finished_on=date(Y, 3, 5),
+              source="bookmory", imported_time_seconds=7200)
+    d = data(db, user)
+    ts = stats.time_stats(d, Y)
+    assert ts.hours_per_month[2] == 2.0 and ts.hours_per_month[5] == 1.0 and ts.hours_total == 3.0
+    assert ts.avg_session_minutes == 60.0  # an imported total is not a session
+    assert stats.time_stats(d, None).hours_total == 3.0
+    assert stats.time_stats(d, Y - 1).hours_total == 0
+
+
+def test_imported_time_of_unfinished_reads_is_not_counted(db, user):
+    b = make_book(db, user, total_pages=100, source="bookmory")
+    make_read(db, user, b, started_on=date(Y, 2, 20), source="bookmory", imported_time_seconds=7200)
+    make_read(db, user, b, status="finished", source="bookmory", imported_time_seconds=7200)  # no finish date
+    assert stats.time_stats(data(db, user), None).hours_total == 0
+
+
 def test_all_stats_empty_dataset(db, user):
     d = data(db, user)
     assert sum(m.fiction + m.nonfiction for m in stats.books_per_month(d, Y)) == 0
