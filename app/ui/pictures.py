@@ -487,15 +487,22 @@ def drawn_cover(book: models.Book) -> str:
             f'xmlns="http://www.w3.org/2000/svg">{body}</svg>')
 
 
-def written_book(name: str, years: str, title: str = "Retellings") -> str:
-    """The reader's own book, standing half turned."""
+BOOK_THIN, BOOK_THICK = 9, 28  # px
+
+
+def written_book(name: str, years: str, pages: int, title: str = "Retellings") -> str:
+    """The reader's own book, standing half turned. Every page makes it a little thicker, up to BOOK_THICK."""
+    thick = BOOK_THIN + (BOOK_THICK - BOOK_THIN) * pages / (pages + 300)
+    side, low = 100 + thick, 7 + thick * .24    # the back cover's edge, leaning away
+    inner = 104 + (thick - 4) * .81             # the page block ends inside it
     colour = DAY_LEVELS[3]
     shade, fill = _cover_shading()
     front = "M8 13L104 7V183L8 177Z"
-    body = [shade, _path("M100 7L125 13V177L100 183Z", colour), _path("M100 7L125 13V177L100 183Z", "#000", .35),
-            _path("M104 11L121 16V174L104 179Z", WHITE)]
+    back = f"M100 7L{_n(side)} {_n(low)}V{_n(190 - low)}L100 183Z"
+    body = [shade, _path(back, colour), _path(back, "#000", .35),
+            _path(f"M104 11L{_n(inner)} {_n(11 + (inner - 104) * .3)}V{_n(179 - (inner - 104) * .3)}L104 179Z", WHITE)]
     body += [f'<path d="M{x} {_n(11 + (x - 104) * .3)}V{_n(179 - (x - 104) * .3)}" stroke="{LINE}" stroke-width=".8"/>'
-             for x in (107, 110, 113, 116, 119)]
+             for x in range(107, math.ceil(inner - 1), 3)]
     body += [_path(front, colour), _path(front, fill)]
 
     def on_cover(text: str, y: float, size: float, smallest: float) -> str:

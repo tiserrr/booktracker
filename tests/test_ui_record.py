@@ -97,6 +97,9 @@ def test_input_mode_still_remembered(app, auth_client, db, user):
     auth_client.get("/record?mode=talk")
     db.expire_all()
     assert db.query(models.UserPreferences).filter_by(user_id=user.id).one().retelling_input_mode == "talk"
+    auth_client.get("/record?mode=write")
+    db.expire_all()
+    assert db.query(models.UserPreferences).filter_by(user_id=user.id).one().retelling_input_mode == "write"
 
 
 def test_record_shows_where_you_stopped(auth_client, db, user):

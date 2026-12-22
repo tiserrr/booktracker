@@ -14,6 +14,7 @@ from app.domain.stats import (
     SPEED_MIN_ENTRIES,
     StatsData,
     _catch_up,
+    _daily_pages,
     _finished,
     _in,
     _timed_entries,
@@ -164,6 +165,16 @@ def pages_read(d: StatsData, year: int | None) -> float | None:
     """Pages read, including the estimates for imported books."""
     pages = total_pages(d, year)
     return pages if round(pages) >= MIN_PAGES else None
+
+
+def page_sources(d: StatsData) -> tuple[bool, bool]:
+    """Whether any pages, of all time, were (logged on their day, estimated)."""
+    estimated = {est for _, _, est, _ in _daily_pages(d)}
+    return False in estimated, True in estimated
+
+
+def first_year_of_pages(d: StatsData) -> int | None:
+    return min((day.year for day, *_ in _daily_pages(d)), default=None)
 
 
 def pages_a_day(d: StatsData, year: int | None, today: date) -> float | None:

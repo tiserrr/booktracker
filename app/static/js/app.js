@@ -106,6 +106,17 @@ showNewestBooks();
 // The wide shelf can't be scrolled while hidden, so do it again when it appears.
 matchMedia("(min-width: 900px)").addEventListener("change", showNewestBooks);
 
+// With many tabs (years) the chosen one may be out of view: move its strip, never the page.
+function showCurrentTab() {
+  document.querySelectorAll(".tabs").forEach((strip) => {
+    const tab = strip.querySelector("[aria-current]");
+    if (!tab) return;
+    const s = strip.getBoundingClientRect(), t = tab.getBoundingClientRect();
+    if (t.left < s.left || t.right > s.right) strip.scrollLeft += t.left + t.width / 2 - s.left - s.width / 2;
+  });
+}
+showCurrentTab();
+
 // Tab bar: light the tapped tab at once, start loading when the finger touches down,
 // and swap in only the new page's body (styles, fonts and scripts stay loaded).
 // Anything unexpected (logged out, an error, a page without the tab bar) falls back to a normal load.
@@ -135,6 +146,7 @@ matchMedia("(min-width: 900px)").addEventListener("change", showNewestBooks);
     if (window.htmx) window.htmx.process(document.body);
     startClocks();
     showNewestBooks();
+    showCurrentTab();
     syncRecord();
     window.scrollTo(0, 0);
     return true;

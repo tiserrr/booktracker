@@ -159,15 +159,18 @@ def biggest_month(months: list[stats.MonthPages], year: int, today: date) -> str
     return f"{MONTHS[month - 1]} {'is' if so_far else 'was'} the biggest month{' so far' if so_far else ''}."
 
 
+def estimated_line(logged: bool, estimated: bool) -> str | None:
+    if not estimated:
+        return None
+    return f"{'Some of these' if logged else 'These'} pages are estimated: they weren’t logged day by day."
+
+
 def estimates(months: list[stats.MonthPages]) -> str | None:
     """Says that pages are estimated, and in which months if not in all of them."""
     read = [m for m in months if m.actual or m.estimated]
     partly = [MONTHS[m.month - 1] for m in read if m.estimated]
-    if not partly:
-        return None
-    if len(partly) == len(read):
-        some = "Some of these" if any(m.actual for m in read) else "These"
-        return f"{some} pages are estimated: they weren’t logged day by day."
+    if len(partly) in (0, len(read)):
+        return estimated_line(any(m.actual for m in read), bool(partly))
     if len(partly) > 3:
         names = f"{len(partly)} of the months"
     else:
@@ -266,9 +269,7 @@ def _pages_section(d: stats.StatsData, year: int | None, today: date) -> dict | 
         return None
     pages = _amount(round(total), "page")
     if year is None:
-        by_kind = {estimated for _, _, estimated, _ in stats._daily_pages(d)}
-        whole = stats.MonthPages(1, actual=False in by_kind, estimated=True in by_kind)
-        return {"heading": f"{pages} read", "estimates": estimates([whole])}
+        return {"heading": f"{pages} read", "estimates": estimated_line(*insights.page_sources(d))}
     pace = insights.pages_a_day(d, year, today)
     months = stats.pages_per_month(d, year)
     note = " ".join(filter(None, [f"{pages}{_period(year, today)}.", biggest_month(months, year, today)]))
@@ -288,7 +289,7 @@ def _written_section(d: stats.StatsData, year: int | None, today: date, name: st
     if now:
         note += f", {'all' if now == words else _number(now)} of them{_period(year, today)}"
     title = "Перекази" if d.prefs.retelling_language == "uk" else "Retellings"
-    return {"pages": _number(pages), "note": note, "picture": pictures.written_book(name, span, title)}
+    return {"pages": _number(pages), "note": note, "picture": pictures.written_book(name, span, pages, title)}
 
 
 def _authors_section(d: stats.StatsData, year: int | None, today: date) -> dict | None:
@@ -319,7 +320,7 @@ def _stacked(d: stats.StatsData) -> str | None:
     metres = insights.stack_metres(d)
     if metres is None:
         return None
-    return f"Everything since {min(day.year for day, *_ in stats._daily_pages(d))}, about {height(metres)}."
+    return f"Everything since {insights.first_year_of_pages(d)}, about {height(metres)}."
 
 
 @router.get("/stats", response_class=HTMLResponse)

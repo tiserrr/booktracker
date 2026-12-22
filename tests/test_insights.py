@@ -248,6 +248,28 @@ def test_stack_absorbs_only_float_error(load, log, pages, shown):
 
 # --- books you couldn't put down ----------------------------------------------
 
+def test_page_sources(load, log, finish):
+    assert insights.page_sources(load()) == (False, False)
+    log(10)
+    assert insights.page_sources(load()) == (True, False)
+    finish(source="bookmory")
+    assert insights.page_sources(load()) == (True, True)
+
+
+def test_page_sources_all_estimated(load, finish):
+    finish(source="bookmory")
+    assert insights.page_sources(load()) == (False, True)
+
+
+def test_first_year_of_pages(load, log, finish):
+    finish(year=Y - 3)  # neither logged nor imported: no pages to count
+    assert insights.first_year_of_pages(load()) is None
+    log(10)
+    assert insights.first_year_of_pages(load()) == Y
+    finish(year=Y - 2, source="bookmory")
+    assert insights.first_year_of_pages(load()) == Y - 2
+
+
 def test_page_turners_minimum(load, finish):
     finish(1, days=2)
     finish(1, days=10)

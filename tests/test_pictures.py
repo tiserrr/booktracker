@@ -235,9 +235,17 @@ def test_month_pages_never_says_zero_when_something_was_read():
 
 
 def test_written_book():
-    svg = pic.written_book("<Reader>", "2024 to 2026", title="Перекази")
+    svg = pic.written_book("<Reader>", "2024 to 2026", 200, title="Перекази")
     assert {"Перекази", "&lt;Reader&gt;", "2024 to 2026"} <= set(drawn_text(svg))
-    assert "Retellings" in drawn_text(pic.written_book("Reader", "2026"))
+    assert "Retellings" in drawn_text(pic.written_book("Reader", "2026", 200))
+
+
+def test_written_book_gets_thicker_with_its_pages():
+    svgs = [pic.written_book("Reader", "2026", pages) for pages in (10, 20, 200, 2000, 10**7)]
+    thickness = [float(re.search(r'd="M100 7L([\d.]+) ', svg)[1]) - 100 for svg in svgs]
+    assert thickness == sorted(set(thickness)) and thickness[0] >= pic.BOOK_THIN
+    assert thickness[-1] <= pic.BOOK_THICK
+    assert len({size(svg) for svg in svgs}) == 1 and 100 + pic.BOOK_THICK < size(svgs[0])[0]  # never clipped
 
 
 PICTURES = {
@@ -252,7 +260,7 @@ PICTURES = {
     "length_spines": lambda: [pic.length_spines([]), pic.length_spines([(2026, 0)])],
     "month_pages": lambda: [pic.month_pages([]), pic.month_pages([MonthPages(m) for m in range(1, 13)])],
     "drawn_cover": lambda: [pic.drawn_cover(book(title="")), pic.drawn_cover(book())],
-    "written_book": lambda: [pic.written_book("", ""), pic.written_book(LONG, "2026")],
+    "written_book": lambda: [pic.written_book("", "", 10), pic.written_book(LONG, "2026", 10**6)],
 }
 
 
@@ -265,6 +273,6 @@ def test_every_picture_is_labelled(name):
 
 
 def test_shading_ids_do_not_clash():
-    svgs = [pic.shelf(books(2), None), pic.shelf(books(2), None), pic.drawn_cover(book()), pic.written_book("A", "2026")]
+    svgs = [pic.shelf(books(2), None), pic.shelf(books(2), None), pic.drawn_cover(book()), pic.written_book("A", "2026", 10)]
     ids = [i for s in svgs for i in re.findall(r' id="([^"]+)"', s)]
     assert len(ids) == len(set(ids)) >= 4
