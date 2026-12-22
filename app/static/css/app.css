@@ -316,6 +316,16 @@ legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: 6px;
 .mode-switch .disabled { color: var(--faint); font-weight: 400; line-height: 1.1; cursor: not-allowed; }
 .mode-switch .disabled small { font-size: .66rem; }
 
+/* ---- Book page: Story / Sessions ---- */
+.view-switch, .read-picker { display: flex; gap: 4px; padding: 4px; border-radius: 999px; width: fit-content;
+  background: var(--panel); border: 1px solid var(--line); margin: 30px 0 18px; }
+.read-picker { margin: 0 0 18px; flex-wrap: wrap; }
+.view-switch a, .read-picker a { display: flex; align-items: center; min-height: 36px; padding: 0 16px; border-radius: 999px;
+  font-size: .88rem; font-weight: 600; text-decoration: none; color: var(--muted); }
+.view-switch a[aria-current], .read-picker a[aria-current] { background: var(--lamp); color: #2A1E08; }
+.story { max-width: 65ch; font: 400 1.1rem/1.7 var(--font-serif); color: var(--text); hyphens: auto; }
+.story p { margin: 0 0 1em; white-space: pre-line; }
+
 .retell-area { margin-bottom: 16px; }
 .lamp-stage { text-align: center; padding: 18px 0 8px; }
 .lamp-button { width: 132px; height: 132px; border-radius: 50%; border: 0; cursor: pointer;

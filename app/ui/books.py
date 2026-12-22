@@ -19,6 +19,7 @@ from app.domain.preferences import get_prefs, user_today
 from app.domain.progress import ordered, pace_and_eta, progress_fraction
 from app.domain.sessions import SessionIn
 from app.ui.render import render
+from app.ui.story import choose, story_reads
 from app.ui.when import WhenError, parse_when
 
 router = APIRouter()
@@ -226,28 +227,34 @@ def _session_rows(read: models.Read) -> list[dict]:
     return list(reversed(rows))
 
 
-def _book_page(request, db, user, book, *, saved=False, notices=(), values=None, error=None, status_code=200):
-    """values and error: a Finish or Change date form to show again."""
-    today = user_today(get_prefs(db, user))
+def _book_page(request, db, user, book, *, saved=False, notices=(), values=None, error=None, status_code=200,
+               view=None, read_id=None):
+    """values and error: a Finish or Change date form to show again. view, read_id: the Story/Sessions switch."""
+    prefs = get_prefs(db, user)
+    today = user_today(prefs)
     reads = sorted(book.reads, key=lambda r: (r.started_on or date.min, r.created_at, r.id), reverse=True)
     notes = db.scalars(select(models.Note).where(models.Note.book_id == book.id, models.Note.user_id == user.id)
                        .order_by(models.Note.date.desc(), models.Note.id.desc())).all()
     summary = read_summary(book, today)
     read = summary["read"]
+    story = story_reads(book.reads) if prefs.retellings_enabled else []
+    view, chosen = choose(story, read, view, read_id)
     if values is None and read is not None and read.status == "finished" and read.finished_on:
         values = {"when": "other", "on": read.finished_on.isoformat()}  # Change starts from the current date
     return render(request, db, user, "book.html", "library", status_code=status_code, book=book, summary=summary,
                   reads=[(r, _session_rows(r)) for r in reads], notes=notes, saved=saved,
-                  notices=notices, values=values or {}, error=error,
+                  notices=notices, values=values or {}, error=error, story=story, view=view, chosen=chosen,
                   ask_last=read is not None and finish.needs_last(read),
                   last_label=LAST_LABEL[read.progress_unit] if read else "")
 
 
 @router.get("/books/{book_id}", response_class=HTMLResponse)
 def book_page(book_id: int, request: Request, saved: int = 0, notice: list[str] = Query([]),
+              view: str | None = None, read: str | None = None,
               user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     book = _owned(db, models.Book, book_id, user)
-    return _book_page(request, db, user, book, saved=bool(saved), notices=[n[:200] for n in notice[:3]])
+    return _book_page(request, db, user, book, saved=bool(saved), notices=[n[:200] for n in notice[:3]],
+                      view=view, read_id=read)
 
 
 def _start_page(request, db, user, book, values, error=None, status_code=200):
