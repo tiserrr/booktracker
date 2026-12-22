@@ -1,9 +1,12 @@
-from datetime import UTC, date, datetime
+import re
+from datetime import UTC, date, datetime, timedelta
+from html import unescape
 
 import pytest
 
 from app.domain import preferences
-from tests.factories import make_book, make_read, make_session
+from app.ui import stats_pages
+from tests.factories import make_book, make_read, make_series, make_session
 
 
 def test_home_and_stats_render_for_empty_user(auth_client):
@@ -13,7 +16,6 @@ def test_home_and_stats_render_for_empty_user(auth_client):
         low = r.text.lower()
         assert "nan" not in low.replace("non-fiction", "") and ">none<" not in low and "none " not in low
         assert "0 pages/hour" not in r.text and "0 pages an hour" not in r.text
-    assert "Finish a book to see it here." in auth_client.get("/stats").text
 
 
 def _at(monkeypatch, *when):
@@ -164,13 +166,355 @@ def test_home_empty_account(auth_client, monkeypatch):
     assert "nan" not in r.text.lower() and "pages each day" not in r.text
 
 
-def test_stats_hides_time_section_when_off(auth_client):
-    auth_client.patch("/api/v1/preferences", json={"track_reading_time": False, "retellings_enabled": False})
-    html = auth_client.get("/stats").text
-    assert "Reading time" not in html and "Retellings" not in html
-    auth_client.patch("/api/v1/preferences", json={"track_reading_time": True, "retellings_enabled": True})
-    html = auth_client.get("/stats").text
-    assert "Reading time" in html and "Retellings" in html
+# --- Stats --------------------------------------------------------------------
+
+NEW_LINE = "Finish a book or log a few days, and your stats appear here."
+
+
+@pytest.fixture
+def page(auth_client, db, user, monkeypatch):
+    """The Stats page on 8 December 2026: its text on one line with plain spaces, and its section headings."""
+    _at(monkeypatch, 2026, 12, 8, 18)
+
+    def _page(year=None, timed=True, retellings=True):
+        prefs = preferences.get_prefs(db, user)
+        prefs.track_reading_time, prefs.retellings_enabled = timed, retellings
+        db.commit()
+        r = auth_client.get("/stats" + (f"?year={year}" if year else ""))
+        assert r.status_code == 200
+        main = r.text[r.text.index("<main"):r.text.index("</main>")]
+        text = " ".join(unescape(re.sub(r"<[^>]+>", " ", re.sub(r"<svg.*?</svg>", "", main, flags=re.DOTALL))).split())
+        return main, text, [unescape(h) for h in re.findall(r"<h2[^>]*>(.*?)</h2>", main)]
+    return _page
+
+
+@pytest.fixture
+def finish(db, user):
+    """Add imported finished books, one a month from January, each read over ten days."""
+    def _finish(n=1, year=2026, pages=300, kind="fiction", authors="", rating=None, hours=None, days=10, **kw):
+        for i in range(n):
+            start = date(year, 1 + i % 12, 1)
+            make_read(db, user, make_book(db, user, title=f"Book {i}", kind=kind, total_pages=pages, authors=authors, **kw),
+                      status="finished", started_on=start, finished_on=start + timedelta(days=days - 1), rating=rating,
+                      source="bookmory", imported_time_seconds=round(hours * 3600) if hours else None)
+    return _finish
+
+
+@pytest.fixture
+def log(db, user):
+    """Log running page numbers, one a day, in a new unfinished book."""
+    def _log(*pages, start=date(2026, 12, 1), minutes=None, words=0):
+        r = make_read(db, user, make_book(db, user, total_pages=900), started_on=start)
+        for i, p in enumerate(pages):
+            make_session(db, user, r, start + timedelta(days=i), progress=p, duration=minutes and minutes * 60,
+                         text="слово " * words or None)
+    return _log
+
+
+@pytest.mark.parametrize("year", [None, "all", "2025", "2019"])
+def test_new_account_sees_one_line(page, year):
+    html, text, headings = page(year)
+    assert text == f"Stats {NEW_LINE}" and headings == []
+    assert "<h3" not in html and "<svg" not in html
+
+
+def test_an_empty_year_keeps_the_other_years_in_reach(page, finish):
+    finish(year=2025)
+    html, text, headings = page()
+    assert headings == [] and NEW_LINE in text and 'href="/stats?year=2025"' in html
+
+
+ALL_HEADINGS = [
+    "14 books finished", "Reading days", "How fast you read", "12 pages a day", "Books you couldn’t put down",
+    "Your books are getting longer", "The book you’ve written", "Authors you lived with", "Fiction and non-fiction",
+    "Your five-star books", "Series", "All your pages, stacked",
+]
+
+
+def test_every_section_in_order(page, db, user, finish, log):
+    finish(3, year=2025, pages=200)
+    finish(12, authors="A", rating=5, hours=6)
+    finish(2, kind="nonfiction", series=make_series(db, user, "Saga"), series_number=1)
+    log(30, 60, 90, minutes=60, words=1000)
+    assert page()[2] == ALL_HEADINGS
+
+
+@pytest.mark.parametrize("missing", ALL_HEADINGS[1:3] + ALL_HEADINGS[4:])
+def test_each_section_only_with_data(page, finish, missing):
+    finish()  # imported, unrated, untimed
+    _, text, headings = page()
+    assert headings == ["1 book finished", "0.9 pages a day"] and missing not in text
+    assert NEW_LINE not in text
+
+
+def test_speed_hidden_when_tracking_off(page, finish):
+    finish(5, hours=6)
+    assert "How fast you read" in page()[2] and "30 hours of reading." in page()[1]
+    _, text, headings = page(timed=False)
+    assert "How fast you read" not in headings and "Reading time" not in headings and "hour" not in text
+    assert "How fast you read" in page()[2]
+
+
+def test_written_book_hidden_when_retellings_off(page, log):
+    log(10, 20, 30, words=1000)
+    assert "The book you’ve written" in page()[2]
+    _, text, headings = page(retellings=False)
+    assert "The book you’ve written" not in headings and "retelling" not in text and "words" not in text
+    assert "The book you’ve written" in page()[2]
+
+
+# 1. books finished
+
+@pytest.mark.parametrize(("books", "pages", "line"), [
+    (-2, 900, "2 fewer than last year, but 900 more pages"),
+    (2, 900, "2 more than last year, and 900 more pages"),
+    (2, -1, "2 more than last year, but 1 fewer page"),
+    (-1, -1200, "1 fewer than last year, and 1\u202f200 fewer pages"),
+    (1, 0, "1 more than last year, but the same number of pages"),
+    (1, None, "1 more than last year"),
+    (0, None, "As many as last year"),
+    (0, 1, "As many as last year, but 1 more page"),
+    (0, -40, "As many as last year, but 40 fewer pages"),
+    (0, 0, "As many books and pages as last year"),
+])
+def test_comparison_reads_naturally(books, pages, line):
+    assert stats_pages.comparison(books, pages, "last year") == line
+
+
+def test_comparison_names_the_year_before(page, finish):
+    finish(3, year=2024)
+    finish(2, year=2025)
+    assert "2 books finished 1 fewer than in 2024, and 300 fewer pages" in page("2025")[1]
+    finish(3, year=2026)
+    assert "1 more than last year, and 300 more pages" in page()[1]
+    assert "than" not in page("2024")[1]
+
+
+def test_all_time_piles_by_year(page, finish):
+    finish(1, year=2023)
+    finish(2, year=2025)
+    html, text, headings = page("all")
+    assert "3 books finished" in headings and "Since 2023" in text
+    assert "Books finished: 2023 1, 2025 2" in html
+    assert "900 pages read" in headings and "Pages each month" not in html
+
+
+def test_months_are_read_out_by_name(page, finish):
+    finish(2)
+    assert "Books finished: January 1, February 1" in page()[0]
+
+
+# 2. reading days
+
+def test_reading_days_window_and_streak(page, log):
+    log(10, start=date(2026, 9, 6))  # the Sunday before the 14 weeks
+    assert "Reading days" not in page()[2]
+    log(10, start=date(2026, 9, 7))
+    assert "You read on 1 day in the last 14 weeks" in page()[1] and "in a row" not in page()[1]
+    log(10, 25, start=date(2026, 12, 7))
+    html, text, _ = page()
+    assert "2 days in a row" in text and "You read on 3 days in the last 14 weeks" in text
+    assert html.count('class="day-legend"') == 1 and "2 days in a row" in page("all")[1]
+
+
+def test_reading_days_of_a_past_year(page, log):
+    log(10, 20, start=date(2025, 12, 30))
+    log(10, 20, start=date(2026, 12, 7))
+    _, text, _ = page("2025")
+    assert "You read on 2 days in the last 14 weeks of 2025" in text and "in a row" not in text
+
+
+def test_no_colour_legend_without_page_numbers(page, db, user):
+    r = make_read(db, user, make_book(db, user), unit="percent", started_on=date(2026, 12, 1))
+    make_session(db, user, r, date(2026, 12, 8), progress=20)
+    html, _, headings = page()
+    assert headings == ["Reading days"] and "day-legend" not in html
+
+
+# 3. speed and hours
+
+def test_speed_parts(page, finish):
+    finish(3, year=2025, hours=10)
+    finish(4, hours=5)
+    _, text, _ = page()
+    assert "60 pages an hour" in text and "30 in 2025" in text and "20 hours of reading." in text
+    assert "Each book" not in text and "Light ones" not in text and "left out" not in text
+    finish(1, hours=5)
+    assert "Each book sits at its pages an hour" in page()[1] and "Light ones" not in page()[1]
+    finish(3, hours=10, kind="nonfiction")
+    finish(1)
+    _, text, _ = page()
+    assert "Light ones are non-fiction." in text and "60 fiction 30 non-fiction" in text
+    assert "1 finished book has no usable speed and is left out." in text
+    finish(1)
+    assert "2 finished books have no usable speed and are left out." in page()[1]
+
+
+def test_hours_alone(page, finish):
+    finish(2, hours=6)
+    _, text, headings = page()
+    assert "How fast you read" not in headings and "Reading time 12 hours this year" in text
+    finish(1, year=2025, hours=1)
+    assert "Reading time 1 hour in 2025" in page("2025")[1]
+
+
+@pytest.mark.parametrize(("hours", "text"), [
+    (.01, ("1", "minute")), (.75, ("45", "minutes")), (.999, ("1", "hour")), (1.5, ("1.5", "hours")),
+    (9.97, ("10", "hours")), (120.4, ("120", "hours")), (1200, ("1\u202f200", "hours")),
+])
+def test_hours_are_never_zero(hours, text):
+    assert stats_pages.reading_time(hours) == text
+
+
+# 4. pages
+
+def test_estimated_months_say_so(page, finish, log):
+    log(40, 90)
+    assert "estimated" not in page()[1] and "estimated" not in page("all")[1]
+    finish()
+    _, text, _ = page()
+    assert "January includes estimated pages" in text and "import" not in text.lower()
+    assert "Some of these pages are estimated" in page("all")[1]
+
+
+@pytest.mark.parametrize(("actual", "estimated", "line"), [
+    ({1: 9}, {}, None),
+    ({}, {1: 9, 2: 9}, "These pages are estimated: they weren’t logged day by day."),
+    ({1: 9}, {1: 9}, "Some of these pages are estimated: they weren’t logged day by day."),
+    ({1: 9, 2: 9}, {1: 9, 2: 9}, "Some of these pages are estimated: they weren’t logged day by day."),
+    ({4: 9}, {1: 9, 2: 9, 3: 9}, "January, February and March include estimated pages that weren’t logged day by day."),
+    ({5: 9}, {1: 9, 2: 9, 3: 9, 4: 9}, "4 of the months include estimated pages that weren’t logged day by day."),
+])
+def test_estimates_line(actual, estimated, line):
+    months = [stats_pages.stats.MonthPages(m, actual.get(m, 0), estimated.get(m, 0)) for m in range(1, 13)]
+    assert stats_pages.estimates(months) == line
+
+
+def test_biggest_month(page, log):
+    log(40)
+    assert "40 pages this year." in page()[1] and "biggest" not in page()[1]
+    log(41, start=date(2026, 11, 1))
+    assert "November was the biggest month." in page()[1]
+    log(9)
+    assert "December is the biggest month so far." in page()[1]
+    log(8, start=date(2026, 11, 1))
+    assert "biggest" not in page()[1]  # two equal months
+
+
+def test_small_page_numbers(page, log):
+    log(1)
+    assert "0.1 pages a day" in page()[2] and "1 page this year." in page()[1]
+    log(7, start=date(2026, 12, 8))
+    assert "1 page a day" in page()[2]
+
+
+# 5 to 12
+
+def test_page_turners(page, finish):
+    finish(2, days=3)
+    assert "Books you couldn’t put down" not in page()[2]
+    finish(1, days=400, pages=100, year=2025)
+    text = page("all")[1]
+    assert "Book 0 300 pages in 3 days 100 a day" in text and "100 pages in 400 days 0.2 a day" in text
+
+
+@pytest.mark.parametrize(("averages", "heading"), [
+    ((300, 400), "Your books are getting longer"),
+    ((400, 300), "Your books are getting shorter"),
+    ((300, 315), "Your books are about the same length"),
+    ((315, 300), "Your books are about the same length"),
+    ((300, 316), "Your books are getting longer"),
+    ((300, 500, 400), "Your books are longer than in 2024"),
+    ((400, 200, 300), "Your books are shorter than in 2024"),
+    ((300, 500, 300), "Your books are about the same length as in 2024"),
+])
+def test_longer_shorter_same(page, finish, averages, heading):
+    for i, pages in enumerate(averages):
+        finish(3, year=2027 - len(averages) + i, pages=pages)
+    html, _, headings = page()
+    assert heading in headings and f"{averages[-1]} pages in 2026" in html
+    assert heading in page("all")[2]
+
+
+def test_lengths_of_a_past_year(page, finish):
+    finish(3, year=2024, pages=300)
+    finish(3, year=2025, pages=400)
+    assert "Your books were getting longer" in page("2025")[2]
+
+
+def test_written_book(page, db, user, log):
+    log(10, 20, 30, words=1000)
+    html, text, _ = page()
+    assert "10 pages, if your retellings were printed" in text and "3 000 words, all of them this year" in text
+    assert "Перекази by" in html and "2026" in html
+    log(10, words=500, start=date(2025, 5, 1))
+    html, text, _ = page()
+    assert "3 500 words, 3 000 of them this year" in text and "2025 to 2026" in html
+    assert "3 500 words, 500 of them in 2025" in page("2025")[1]
+    assert "3 500 words" in page("2024")[1] and "of them" not in page("2024")[1] + page("all")[1]
+    preferences.get_prefs(db, user).retelling_language = "en"
+    assert "Retellings by" in page()[0]
+
+
+@pytest.mark.parametrize(("share", "text"), [
+    (1, "All"), (.997, "99% of"), (.51, "About half of"), (.34, "About a third of"), (.42, "42% of"), (.001, "1% of"),
+])
+def test_share_of_pages(share, text):
+    assert stats_pages.share_of(share) == text
+
+
+def test_authors(page, finish):
+    finish(3, authors="Ann Lee, Translator")
+    finish(2, authors="Bo", pages=450)
+    _, text, _ = page()
+    assert "About half of the pages you finished this year were by" in text
+    assert "Ann Lee 3 books, 900 pages" in text and "Translator" not in text
+    finish(1, authors="Cy", pages=1)
+    assert "Cy 1 book, 1 page" in page()[1]
+
+
+def test_kinds_and_five_stars(page, finish):
+    finish(2, rating=5)
+    finish(1, rating=5, kind="nonfiction")
+    html, text, _ = page()
+    assert "Fiction 2 Non-fiction 1" in text and "3 this year" in text
+    assert 'aria-label="Book 0"' in html
+    assert "Your five-star books 3 so far" in page("all")[1]
+
+
+def test_series(page, db, user, finish):
+    saga = make_series(db, user, "Saga & Co")
+    finish(1, series=saga, series_number=1)
+    assert "Saga & Co Read: 1. Number 2 isn’t in your library." in page()[1]
+    b = make_book(db, user, title="The <second>", series=saga, series_number=2)
+    html, text, _ = page()
+    assert "Read: 1. Next: The <second>" in text and f'href="/books/{b.id}"' in html and "<second>" not in html
+    half = make_series(db, user, "Half")
+    finish(1, series=half, series_number=2.5)
+    assert "Half Read: 2.5." in page()[1] and "3.5" not in page()[1]
+
+
+def test_stacked(page, finish):
+    finish(3, year=2024)
+    assert "stacked" not in page("2024")[1]
+    finish(1)
+    for year in (None, "all", "2025"):
+        assert "All your pages, stacked Everything since 2024, about 6 centimetres." in page(year)[1]
+
+
+@pytest.mark.parametrize(("metres", "text"), [
+    (.05, "5 centimetres"), (.994, "99 centimetres"), (.996, "1 metre"), (1.04, "1 metre"), (1.36, "1.4 metres"),
+    (12.4, "12 metres"),
+])
+def test_height(metres, text):
+    assert stats_pages.height(metres) == text
+
+
+def test_stats_without_page_counts(page, finish):
+    finish(6, pages=None, year=2025)
+    finish(6, pages=None)
+    _, text, headings = page()
+    assert headings == ["6 books finished"] and "As many as last year" in text and "page" not in text
 
 
 def test_stats_year_selector(auth_client, db, user):
@@ -178,12 +522,13 @@ def test_stats_year_selector(auth_client, db, user):
     make_read(db, user, b, status="finished", started_on=date(2024, 3, 1), finished_on=date(2024, 3, 9))
     db.commit()
     html = auth_client.get("/stats?year=2024").text
-    assert 'href="/stats?year=2024"' in html and 'href="/stats?year=all"' in html
+    assert 'href="/stats?year=2024" aria-current="page"' in html and 'href="/stats?year=all"' in html
     assert "All time" in html
 
 
-def test_stats_bad_year_falls_back(auth_client):
-    assert auth_client.get("/stats?year=abc").status_code == 200
+@pytest.mark.parametrize("year", ["abc", "0000", "²²²²", "9999", "1000"])
+def test_stats_bad_year_falls_back(auth_client, year):
+    assert auth_client.get("/stats", params={"year": year}).status_code == 200
 
 
 def test_seed_demo_refuses_production_db(monkeypatch, capsys):

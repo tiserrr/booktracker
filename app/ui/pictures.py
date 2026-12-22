@@ -292,7 +292,9 @@ def _lying(x: float, y: float, w: float, h: float, colour: str) -> str:
     return _rect(x, y, w, thick, colour, f' rx="{_n(min(1.5, thick / 3))}"', cls="lying") + bands
 
 
-def piles(groups: list[tuple[str, list[models.Book]]]) -> str:
+def piles(groups: list[tuple[str, list[models.Book]]], letters: bool = False) -> str:
+    """One pile per named group. letters prints only the first letter of each name, as for months."""
+    shown = [name[:1] if letters else name for name, _ in groups]
     tallest_allowed, top = 130, 2
     slot = WIDTH / max(1, len(groups))
     w = min(46.0, slot * .8)
@@ -300,10 +302,10 @@ def piles(groups: list[tuple[str, list[models.Book]]]) -> str:
     tallest = max((sum(t) for t in thickness), default=0)
     scale = min(1.0, tallest_allowed / tallest) if tallest else 1.0
     base = top + tallest * scale
-    widest = max((_text_width(name, 11.5) for name, _ in groups), default=0)
+    widest = max((_text_width(name, 11.5) for name in shown), default=0)
     every = math.ceil((widest + 10) / slot)  # many years: name only some of them
     body = []
-    for i, ((name, books), heights) in enumerate(zip(groups, thickness, strict=True)):
+    for i, (name, (_, books), heights) in enumerate(zip(shown, groups, thickness, strict=True)):
         cx, y = slot * (i + .5), base
         for j, (b, t) in enumerate(zip(books, heights, strict=True)):
             y -= t * scale

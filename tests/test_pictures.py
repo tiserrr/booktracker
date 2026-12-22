@@ -193,6 +193,11 @@ def test_piles_hold_any_number_of_books():
         assert min(ys) >= 0 and size(svg)[1] <= 160
 
 
+def test_piles_can_print_only_first_letters():
+    svg = pic.piles([("January", books(1)), ("February", books(2))], letters=True)
+    assert drawn_text(svg) == ["J", "F"] and "Books finished: January 1, February 2" in svg
+
+
 def test_rows_of_books_share_a_scale():
     a, b = pic.row_of_books(60, "#23415F"), pic.row_of_books(3, "#8CA3B8")
     assert size(a)[0] == size(b)[0]

@@ -69,6 +69,14 @@ def test_first_log_of_a_continued_import_is_spread(db, user):
     assert (m[0].estimated, m[0].actual) == (100, 0) and (m[1].estimated, m[1].actual) == (100, 30)
 
 
+def test_page_zero_is_not_the_catch_up_of_a_continued_import(db, user):
+    continued_import(db, user, logs=((date(Y, 1, 31), 0), (date(Y, 2, 2), 200), (date(Y, 2, 3), 230)))
+    d = data(db, user)
+    m = stats.pages_per_month(d, Y)
+    assert (m[0].estimated, m[0].actual) == (100, 0) and (m[1].estimated, m[1].actual) == (100, 30)
+    assert [pages for _, _, pages, _ in stats._timed_entries(d)] == [30]
+
+
 @pytest.mark.parametrize("started", [None, date(Y, 5, 1)])
 def test_catch_up_without_a_valid_start_is_estimated_on_its_day(db, user, started):
     continued_import(db, user, started=started)

@@ -74,7 +74,7 @@ def _catch_up(read: models.Read, sessions: list[models.ReadingSession]) -> model
         return None
     first = logs[0]
     if read.source != "app":
-        return first
+        return next((s for s in logs if s.progress_end > 0), None)  # "page 0" covers no reading
     if (read.status == "finished" and len(logs) == 1 and first.date == read.finished_on
             and read.started_on and read.started_on < first.date):
         return first

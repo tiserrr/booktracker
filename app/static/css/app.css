@@ -347,16 +347,6 @@ legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: 6px;
 .forgotten-actions form { margin: 0; }
 .scrim { position: fixed; inset: 0; z-index: 25; background: rgba(29, 31, 34, .4); }
 
-/* ---- Charts (shared) ---- */
-.chart { display: block; width: 100%; height: auto; overflow: visible; }
-.chart text { font-family: var(--sans); fill: var(--muted); }
-.chart .axis { font-size: 9px; }
-.chart .legend { font-size: 10px; }
-.chart .ring-num { fill: var(--ink); font-weight: 600; }
-.chart .bar-group:hover path, .chart .rating-bar:hover path { filter: brightness(1.15); }
-.chart .day:hover { stroke: var(--ink); stroke-width: 1; }
-.goal-ring { max-width: 168px; margin: 0 auto; }
-
 /* ---- Home: the year on a shelf, the book and the month ---- */
 .home { max-width: 430px; }
 .home h2 { margin: 0; }
@@ -401,45 +391,58 @@ legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: 6px;
   font-variant-numeric: tabular-nums; }
 .month-side span { display: block; font-size: 12.5px; line-height: 1.25; white-space: pre-line; }
 
-/* ---- Stats ---- */
-.year-tabs { margin: 14px 0 0; }
-.stats-grid { display: grid; gap: 34px; grid-template-columns: minmax(0, 1fr); }
-.stats-grid > * { min-width: 0; }
-.stat h2 { margin-bottom: 8px; }
-.stat > p:last-child, .stat > .chart:last-child { margin-bottom: 0; }
-.big { font: 600 1.75rem/1.1 var(--sans); color: var(--ink); margin: 0 0 10px; font-variant-numeric: tabular-nums; }
-.big.inline { font-size: 1.4rem; margin: 0; }
-.chart-title { font: 600 .78rem var(--sans); color: var(--muted); margin: 14px 0 4px; }
-.goal-row { display: flex; align-items: center; gap: 16px; }
-.goal-row .goal-ring { width: 120px; margin: 0; flex: none; }
-.goal-row p { margin: 0; }
-.calendar-wrap { overflow-x: auto; }
-.calendar-wrap .calendar { min-width: 380px; }
-.mini-list { list-style: none; margin: 0; padding: 0; }
-.mini-list li { display: flex; flex-direction: column; padding: 8px 0; border-top: 1px solid var(--line); }
-.mini-list li:first-child { border-top: 0; }
-.mini-list a { display: inline-block; padding: 2px 0; color: var(--ink); text-decoration: none; font: 600 1rem/1.3 var(--serif); }
-.mini-list > li > a:first-child { display: flex; align-items: center; min-height: 44px; }
-.mini-list span a { padding: 12px 0; display: inline; }
-.stat summary { min-height: 44px; padding: 13px 0; cursor: pointer; }
-.mini-list a:hover { text-decoration: underline; }
-ol.mini-list.top { counter-reset: top; margin-top: 10px; }
-.pair { display: flex; gap: 28px; margin: 0; flex-wrap: wrap; }
-.pair dd { margin: 0; font: 600 1.4rem/1.2 var(--sans); color: var(--ink); }
-.pair dd.small { font: .78rem var(--sans); color: var(--muted); }
-.pair dt { font-size: .78rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
-.pair div { display: flex; flex-direction: column; }
-.pair dt { order: 2; } .pair dd.small { order: 3; }
-.sw { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
-.sw.f, .split .f, .ybar .f { background: var(--accent); }
-.sw.n, .split .n, .ybar .n { background: var(--day-2); }
-.split { display: flex; gap: 2px; height: 10px; border-radius: 4px; overflow: hidden; margin: 6px 0 14px; }
-.year-bars { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-.year-bars li { display: grid; grid-template-columns: 44px 1fr 28px; align-items: center; gap: 10px; }
-.year-bars a { display: flex; align-items: center; min-height: 44px; font-size: .85rem; text-decoration: none; }
-.ybar { display: flex; gap: 2px; height: 12px; }
-.ybar span { border-radius: 0 3px 3px 0; min-width: 0; }
-.ybar .f { border-radius: 0; }
+/* ---- Stats: one column on a phone, two on a computer ---- */
+.stats { max-width: 430px; }
+.stats .tabs { margin-bottom: 28px; }
+.stats-cols { column-gap: 64px; }
+.stat { break-inside: avoid; padding-bottom: 42px; }
+.stat h2 { margin: 0 0 3px; }
+.stat p { margin: 0; }
+.stat .muted { font-size: .9rem; overflow-wrap: anywhere; }
+.stat > svg { margin-top: 14px; }
+.stat > svg:not(.day-legend) { width: 100%; }
+.huge { font-size: 40px; font-weight: 600; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stat-main { margin-top: 10px !important; }
+.stat-foot { margin-top: 12px !important; }
+.stat ul { list-style: none; margin: 0; padding: 0; }
+.stat .stat-parts { display: flex; flex-wrap: wrap; gap: 12px 26px; margin-top: 14px; }
+.stat-parts b { display: block; font-size: 20px; font-weight: 600; line-height: 1.2; }
+
+.turners a { display: flex; align-items: center; gap: 12px; margin-top: 12px; color: inherit; text-decoration: none; }
+.turners .cover { width: 38px; height: 57px; box-shadow: 0 3px 7px rgba(0, 0, 0, .2); }
+.turner-body { flex: 1; min-width: 0; }
+.turner-title { font: 600 16.5px/1.2 var(--serif); overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.turner-pace { flex: none; text-align: right; line-height: 1.2; }
+.turner-pace b, .turner-pace span { display: block; font-weight: 600; }
+.turner-pace .muted { font-weight: 400; }
+
+.written { display: flex; align-items: center; gap: 26px; margin-top: 14px; }
+.written svg { flex: none; }
+.written .huge { display: block; }
+.written .muted { margin-top: 8px; }
+
+.authors li { margin-top: 14px; }
+.author { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+.author > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.author .muted { flex: none; }
+.authors svg { width: 100%; }
+
+.kinds li { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.kinds li > span:first-child { flex: none; width: 84px; }
+.kind-row { flex: 1; min-width: 0; }
+.kinds b { flex: none; font-weight: 600; }
+
+/* Side padding is room for the covers' shadows; the row runs to the screen's edge. */
+.five-stars { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; margin: 8px -22px -10px; padding: 6px 22px 18px; }
+.five-stars::-webkit-scrollbar { display: none; }
+.five-stars a { flex: none; }
+.five-stars .cover { display: block; width: 78px; height: 117px; box-shadow: 0 4px 9px rgba(0, 0, 0, .2); }
+
+.series li { margin-top: 12px; }
+.series li > span { display: block; }
+.series-name { overflow-wrap: anywhere; }
+.series .link { margin: -9px 0; overflow-wrap: anywhere; }
 
 /* ---- Preferences ---- */
 .prefs-form .panel { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
@@ -457,8 +460,6 @@ ol.mini-list.top { counter-reset: top; margin-top: 10px; }
 
 /* ---- Desktop ---- */
 @media (min-width: 760px) {
-  .stats-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .stat.wide { grid-column: 1 / -1; }
   body { font-size: 16px; }
   h1 { font-size: 2rem; }
   .page { padding-top: 48px; }
@@ -475,6 +476,14 @@ ol.mini-list.top { counter-reset: top; margin-top: 10px; }
   /* A mouse can't swipe: several books go one under another. */
   .now-list { flex-direction: column; overflow: visible; gap: 24px; }
   .now:not(:only-child) { width: 100%; }
+}
+
+/* Stats on a computer: the sections run down the first column, then the second. */
+@media (min-width: 900px) {
+  .stats { max-width: 900px; }
+  .stats-cols { columns: 2; }
+  /* A mouse needs the scrollbar; the row ends with its column. */
+  .five-stars { scrollbar-width: thin; margin-right: 0; padding-right: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
