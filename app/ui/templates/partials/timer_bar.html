@@ -1,6 +1,6 @@
 {% if not timer %}
 <div class="timer-bar idle">
-  <button class="link-btn" type="submit" form="record-form" formaction="/record/timer/start">Start timer</button>
+  <button class="link-btn" type="submit" form="record-form" name="timer" value="start" formnovalidate>Start timer</button>
 </div>
 {% else %}
 <section class="timer-bar" aria-label="Reading timer">
@@ -11,11 +11,11 @@
   </div>
   <div class="timer-actions">
     {% if timer.paused %}
-    <form method="post" action="/record/timer/resume"><button class="btn">Resume</button></form>
+    <button class="btn" type="submit" form="record-form" name="timer" value="resume" formnovalidate>Resume</button>
     {% else %}
-    <form method="post" action="/record/timer/pause"><button class="btn">Pause</button></form>
+    <button class="btn" type="submit" form="record-form" name="timer" value="pause" formnovalidate>Pause</button>
     {% endif %}
-    <form method="post" action="/record/timer/stop"><button class="btn">Stop</button></form>
+    <button class="btn" type="submit" form="record-form" name="timer" value="stop" formnovalidate>Stop</button>
   </div>
 </section>
 {% endif %}

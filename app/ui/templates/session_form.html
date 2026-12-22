@@ -16,7 +16,7 @@
   <div class="field"><label>Reading time, minutes <input name="duration_minutes" inputmode="numeric" value="{{ (s.duration_seconds / 60) | round | int if s.duration_seconds else '' }}"></label></div>
   {% endif %}
   {% if prefs.retellings_enabled %}
-  <div class="field"><label>Retelling <textarea name="retelling_text" lang="uk" rows="10">{{ s.retelling_text or '' }}</textarea></label></div>
+  <div class="field"><label>Retelling <textarea name="retelling_text" lang="{{ prefs.retelling_language }}" rows="10">{{ s.retelling_text or '' }}</textarea></label></div>
   {% endif %}
   <button class="btn btn-primary btn-block" type="submit">Save changes</button>
 </form>

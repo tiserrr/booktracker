@@ -15,11 +15,16 @@
 </div>
 {% else %}
 
-{# A running timer has its own forms, so it sits outside the record form; "Start timer" is inside it. #}
+{# Enter, or Go on a phone keyboard, presses the form's first submit button on the page. This one makes that
+   "save"; without it a timer button would come first. #}
+<button class="visually-hidden" type="submit" form="record-form" tabindex="-1" aria-hidden="true">Save</button>
+
+{# Timer buttons send the record form too, so what's typed comes back with the page. #}
 {% if timer %}{% include "partials/timer_bar.html" %}{% endif %}
 
 <form method="post" action="/record" class="record-form" id="record-form" data-once>
   {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+  {% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
 
   {# Closed, only the chosen book's row shows (CSS), so it needs no JavaScript to stay right. #}
   <div class="book-choice">

@@ -1,5 +1,6 @@
 import re
 from datetime import UTC, date, datetime
+from html.parser import HTMLParser
 
 from app import models
 from app.domain import timer as timer_domain
@@ -141,11 +142,11 @@ def test_start_timer_sits_in_the_form_only_while_idle(auth_client, db, user):
     ra, _ = _two_reads(db, user)
     auth_client.patch("/api/v1/preferences", json={"track_reading_time": True})
     html = auth_client.get("/record").text
-    assert html.index('id="record-form"') < html.index('formaction="/record/timer/start"')
+    assert html.index('id="record-form"') < html.index('name="timer" value="start"')
     auth_client.post("/record/timer/start", data={"read_id": ra.id})
     html = auth_client.get("/record").text
-    assert "/record/timer/start" not in html
-    assert html.index('action="/record/timer/pause"') < html.index('id="record-form"')
+    assert 'name="timer" value="start"' not in html
+    assert html.index('name="timer" value="pause"') < html.index('id="record-form"')
 
 
 def test_error_keeps_typed_values(auth_client, db, user):
@@ -234,3 +235,167 @@ def test_forgotten_timer_discard(auth_client, db, user, monkeypatch):
 def test_submit_button_disables_on_submit(auth_client, db, user):
     _two_reads(db, user)
     assert "data-once" in auth_client.get("/record").text
+
+
+# ---- nothing typed is lost ------------------------------------------------------------
+
+class _Buttons(HTMLParser):
+    """Submit buttons of the record form in page order. A browser presses the first one on Enter / Go."""
+
+    def __init__(self, html: str):
+        super().__init__()
+        self.inside, self.found = False, []
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "form":
+            self.inside = a.get("id") == "record-form"
+        owner = a.get("form", "record-form" if self.inside else None)
+        if tag == "button" and a.get("type", "submit") == "submit" and owner == "record-form":
+            self.found.append(a)
+
+    def handle_endtag(self, tag):
+        if tag == "form":
+            self.inside = False
+
+
+TYPED = {"progress_end": "120", "duration_minutes": "15", "retelling_text": "Kept words",
+         "when": "other", "on": "2026-12-03"}
+
+
+def _assert_typed_kept(html: str, read_id: int, minutes: str = "15"):
+    assert _checked_read(html) == read_id
+    assert ">Kept words</textarea>" in html
+    assert 'value="120"' in _page_input(html)
+    assert f'name="duration_minutes" value="{minutes}"' in html
+    assert re.search(r'name="when" value="other" checked', html) and 'name="on" value="2026-12-03"' in html
+
+
+def _track(client):
+    client.patch("/api/v1/preferences", json={"track_reading_time": True})
+
+
+def _at(monkeypatch, *when):
+    monkeypatch.setattr(timer_domain, "_now", lambda: datetime(*when, tzinfo=UTC))
+
+
+def test_enter_saves_whatever_the_timer_is_doing(auth_client, db, user, monkeypatch):
+    ra, _ = _two_reads(db, user)
+    _track(auth_client)
+    _at(monkeypatch, 2026, 12, 8, 18, 0)
+    pages = [auth_client.get("/record").text]
+    for action in ("start", "pause"):
+        pages.append(auth_client.post("/record", data={"read_id": ra.id, "timer": action}).text)
+    auth_client.post("/record", data={"read_id": ra.id, "timer": "resume"})
+    _at(monkeypatch, 2026, 12, 8, 23, 0)
+    pages.append(auth_client.get("/record").text)
+    assert "Did you forget to stop it?" in pages[-1]
+    for html in pages:
+        buttons = _Buttons(html).found
+        assert "name" not in buttons[0] and "formaction" not in buttons[0]
+        assert any(b.get("name") == "timer" for b in buttons)
+        # A timer button must work even while a field holds something the browser would refuse to save.
+        assert all("formnovalidate" in b for b in buttons if b.get("name") == "timer")
+
+
+def test_timer_buttons_keep_everything_typed(auth_client, db, user, monkeypatch):
+    ra, rb = _two_reads(db, user)
+    make_session(db, user, rb, date(2026, 12, 5), progress=10)  # rb would be chosen by default
+    db.commit()
+    _track(auth_client)
+    _at(monkeypatch, 2026, 12, 8, 18, 0)
+    for action, shown in (("start", "Pause"), ("pause", "Resume"), ("resume", "Pause"), ("stop", "Start timer"),
+                          ("start", "Pause"), ("discard", "Start timer")):
+        r = auth_client.post("/record", data={"read_id": ra.id, "timer": action, **TYPED})
+        assert r.status_code == 200 and shown in r.text, action
+        _assert_typed_kept(r.text, ra.id)
+    assert db.query(models.ReadingSession).filter_by(read_id=ra.id).count() == 0
+
+
+def test_stop_fills_empty_minutes_and_keeps_the_rest(auth_client, db, user, monkeypatch):
+    ra, rb = _two_reads(db, user)
+    _track(auth_client)
+    typed = TYPED | {"duration_minutes": ""}
+    for chosen, warned in ((ra, False), (rb, True)):
+        _at(monkeypatch, 2026, 12, 8, 18, 0)
+        auth_client.post("/record", data={"read_id": ra.id, "timer": "start"})
+        _at(monkeypatch, 2026, 12, 8, 18, 42)
+        html = auth_client.post("/record", data={"read_id": chosen.id, "timer": "stop", **typed}).text
+        _assert_typed_kept(html, chosen.id, minutes="42")
+        assert ("timed for Dune" in html) is warned
+
+
+def test_stop_says_the_time_when_minutes_were_typed(auth_client, db, user, monkeypatch):
+    ra, _ = _two_reads(db, user)
+    _track(auth_client)
+    _at(monkeypatch, 2026, 12, 8, 18, 0)
+    auth_client.post("/record", data={"read_id": ra.id, "timer": "start"})
+    _at(monkeypatch, 2026, 12, 8, 18, 42)
+    html = auth_client.post("/record", data={"read_id": ra.id, "timer": "stop", **TYPED}).text
+    _assert_typed_kept(html, ra.id)
+    assert "42 min" in html and "minutes you typed are kept" in html
+
+
+def test_stop_after_a_few_seconds_says_the_same_minutes_twice(auth_client, db, user, monkeypatch):
+    ra, rb = _two_reads(db, user)
+    _track(auth_client)
+    _at(monkeypatch, 2026, 12, 8, 18, 0, 0)
+    auth_client.post("/record", data={"read_id": ra.id, "timer": "start"})
+    _at(monkeypatch, 2026, 12, 8, 18, 0, 12)
+    html = auth_client.post("/record", data={"read_id": rb.id, "timer": "stop"}).text
+    assert 'name="duration_minutes" value="0"' in html and "0 min timed for Dune" in html
+
+
+def test_running_timers_book_is_chosen_by_default(auth_client, db, user):
+    ra, rb = _two_reads(db, user)
+    make_session(db, user, rb, date(2026, 12, 5), progress=10)
+    db.commit()
+    _track(auth_client)
+    auth_client.post("/record", data={"read_id": ra.id, "timer": "start"})
+    assert _checked_read(auth_client.get("/record").text) == ra.id
+    assert _checked_read(auth_client.get(f"/record?read={rb.id}").text) == rb.id
+
+
+def test_forgotten_timer_saved_from_record_keeps_typed(auth_client, db, user, monkeypatch):
+    ra, _ = _two_reads(db, user)
+    _track(auth_client)
+    for typed in (TYPED, {"when": "today"}):
+        _at(monkeypatch, 2026, 12, 8, 18, 0)
+        auth_client.post("/record", data={"read_id": ra.id, "timer": "start"})
+        _at(monkeypatch, 2026, 12, 8, 22, 0)
+        r = auth_client.post("/record", data={"read_id": ra.id, "timer": "save", **typed}, follow_redirects=False)
+        if typed is TYPED:
+            assert r.status_code == 200 and "Saved 4h 00m for Dune" in r.text
+            _assert_typed_kept(r.text, ra.id)
+        else:  # nothing to keep: on to the book, as from any other page
+            assert r.status_code == 303 and r.headers["location"].startswith(f"/books/{ra.book_id}")
+    assert [s.duration_seconds for s in db.query(models.ReadingSession)] == [4 * 3600] * 2
+
+
+def test_timer_button_on_a_stale_page_keeps_typed(auth_client, db, user):
+    ra, _ = _two_reads(db, user)
+    # Tracking was turned off meanwhile.
+    r = auth_client.post("/record", data={"read_id": ra.id, "timer": "start", **TYPED})
+    assert r.status_code == 200 and ">Kept words</textarea>" in r.text
+    assert db.query(models.Timer).count() == 0 and db.query(models.ReadingSession).count() == 0
+    # The book is gone, or none was sent.
+    _track(auth_client)
+    for read_id in ("99999", "", "x"):
+        r = auth_client.post("/record", data={"read_id": read_id, "timer": "start", **TYPED})
+        assert "Choose a book" in r.text and ">Kept words</textarea>" in r.text
+    # Nothing is running any more.
+    for action in ("pause", "resume", "stop", "save"):
+        r = auth_client.post("/record", data={"read_id": ra.id, "timer": action, **TYPED})
+        assert r.status_code == 200
+        _assert_typed_kept(r.text, ra.id)
+    assert db.query(models.ReadingSession).count() == 0
+
+
+def test_edit_session_uses_your_retelling_language(auth_client, db, user):
+    ra, _ = _two_reads(db, user)
+    s = make_session(db, user, ra, date(2026, 12, 1), progress=10)
+    db.commit()
+    for lang in ("en", "uk"):
+        assert auth_client.patch("/api/v1/preferences", json={"retelling_language": lang}).status_code == 200
+        assert f'name="retelling_text" lang="{lang}"' in auth_client.get(f"/sessions/{s.id}/edit").text
