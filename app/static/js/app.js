@@ -119,7 +119,8 @@ showCurrentTab();
 
 // Tab bar: light the tapped tab at once, start loading when the finger touches down,
 // and swap in only the new page's body (styles, fonts and scripts stay loaded).
-// Anything unexpected (logged out, an error, a page without the tab bar) falls back to a normal load.
+// Anything unexpected (logged out, an error, a page without the tab bar, new styles or scripts after a deploy)
+// falls back to a normal load.
 (() => {
   const pending = new Map(); // url -> Promise<{ok, html}>, kept briefly so a tap reuses its touch-down fetch
   const load = (url) => {
@@ -134,12 +135,15 @@ showCurrentTab();
     return pending.get(url);
   };
   const tabLink = (e) => {
-    const a = e.target.closest && e.target.closest(".tabbar a");
+    const a = e.target.closest && e.target.closest(".bottom-bar a");
     return a && new URL(a.href).origin === location.origin ? a : null;
   };
+  // Their addresses carry a content hash, so they differ once a deploy has changed them.
+  const assets = (doc) => [...doc.head.querySelectorAll('link[rel="stylesheet"][href^="/static/"], script[src^="/static/"]')]
+    .map((el) => el.getAttribute("href") || el.getAttribute("src")).join(" ");
   const swap = (html) => {
     const doc = new DOMParser().parseFromString(html, "text/html");
-    if (!doc.querySelector(".tabbar")) return false;
+    if (!doc.querySelector(".bottom-bar") || assets(doc) !== assets(document)) return false;
     document.title = doc.title;
     document.body.className = doc.body.className;
     document.body.replaceChildren(...doc.body.childNodes);
@@ -175,7 +179,7 @@ showCurrentTab();
     if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     if (a.href === location.href) { pending.delete(a.href); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
-    document.querySelectorAll(".tabbar a[aria-current]").forEach((x) => x.removeAttribute("aria-current"));
+    document.querySelectorAll(".bottom-bar a[aria-current]").forEach((x) => x.removeAttribute("aria-current"));
     a.setAttribute("aria-current", "page");
     go(a.href, true);
   });

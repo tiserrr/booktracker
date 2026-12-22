@@ -60,6 +60,21 @@ def test_no_page_keeps_the_dark_theme(auth_client, client):
         assert "lamp-glow" not in html and "no-glow" not in html and 'class="orb"' not in html
 
 
+def test_the_bottom_bars_old_name_is_gone(auth_client, client):
+    # An app still open from before the redesign swaps in any page with a ".tabbar", keeping its old styles.
+    # Without one it loads the page in full, so the name must never come back.
+    for path in ("/", "/library", "/record", "/stats", "/account/preferences", "/books/new"):
+        html = auth_client.get(path).text
+        assert 'class="bottom-bar"' in html and "tabbar" not in html, path
+    for path in ("/login", "/static/css/app.css", "/static/js/app.js"):
+        assert "tabbar" not in client.get(path).text, path
+
+
+def test_font_licence_is_shipped(client):
+    text = client.get("/static/fonts/OFL.txt").text
+    assert "Adobe" in text.splitlines()[0] and "SIL OPEN FONT LICENSE Version 1.1" in text
+
+
 def test_big_numbers_use_a_thin_space():
     assert fmt_num(999) == "999"
     assert fmt_num(1000) == "1\u202f000"

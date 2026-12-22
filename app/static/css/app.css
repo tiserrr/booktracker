@@ -38,7 +38,7 @@
   --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
   --radius: 12px;
-  --tabbar-h: 62px;
+  --bar-h: 62px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   color-scheme: light;
 }
@@ -66,7 +66,7 @@ a { color: var(--accent); text-underline-offset: 3px; }
 /* ---- Layout. Content sits directly on the background. ---- */
 .page {
   max-width: 720px; margin: 0 auto;
-  padding: max(20px, env(safe-area-inset-top)) 22px calc(var(--tabbar-h) + var(--safe-b) + 48px);
+  padding: max(20px, env(safe-area-inset-top)) 22px calc(var(--bar-h) + var(--safe-b) + 48px);
 }
 .page-head { margin: 8px 0 22px; }
 .page-head .sub { color: var(--muted); font-size: .9rem; margin-top: 6px; }
@@ -122,26 +122,26 @@ textarea { min-height: 8em; resize: vertical; font-family: var(--serif); font-si
 .notice { color: var(--accent); }
 
 /* ---- Bottom bar: floating, white, text only; Record dark in the centre. ---- */
-.tabbar {
+.bottom-bar {
   position: fixed; z-index: 10; left: 16px; right: 16px; bottom: calc(12px + var(--safe-b));
   max-width: 520px; margin: 0 auto;
   background: var(--raised); border-radius: 31px; box-shadow: 0 5px 22px rgba(0, 0, 0, .13);
 }
-.tabbar ul {
-  list-style: none; margin: 0; padding: 0 6px; height: var(--tabbar-h);
+.bottom-bar ul {
+  list-style: none; margin: 0; padding: 0 6px; height: var(--bar-h);
   display: grid; grid-template-columns: 1fr 1fr 92px 1fr 1fr; grid-template-rows: 100%;
 }
-.tabbar li { min-width: 0; }
-.tabbar a { display: flex; align-items: center; justify-content: center; height: 100%; border-radius: 23px;
+.bottom-bar li { min-width: 0; }
+.bottom-bar a { display: flex; align-items: center; justify-content: center; height: 100%; border-radius: 23px;
   font-size: .75rem; color: var(--muted); text-decoration: none; }
-.tabbar a[aria-current="page"] { color: var(--ink); font-weight: 600; }
-.tabbar a:focus-visible { outline-offset: -6px; border-radius: 23px; }
-.tabbar .centre a span { display: flex; align-items: center; justify-content: center; width: 100%; height: 46px; border-radius: 23px;
+.bottom-bar a[aria-current="page"] { color: var(--ink); font-weight: 600; }
+.bottom-bar a:focus-visible { outline-offset: -6px; border-radius: 23px; }
+.bottom-bar .centre a span { display: flex; align-items: center; justify-content: center; width: 100%; height: 46px; border-radius: 23px;
   background: var(--ink); color: var(--raised); font-size: .95rem; font-weight: 600; }
-.tabbar .centre a[aria-current="page"] span { box-shadow: 0 0 0 3px var(--day-1); }
+.bottom-bar .centre a[aria-current="page"] span { box-shadow: 0 0 0 3px var(--day-1); }
 /* The ring goes round the dark button, on the white bar, where it can be seen. */
-.tabbar .centre a:focus-visible { outline: none; }
-.tabbar .centre a:focus-visible span { outline: 2px solid var(--accent); outline-offset: 4px; }
+.bottom-bar .centre a:focus-visible { outline: none; }
+.bottom-bar .centre a:focus-visible span { outline: 2px solid var(--accent); outline-offset: 4px; }
 
 /* ---- Login ---- */
 .login { min-height: 100dvh; display: grid; place-items: center; padding: 24px 20px calc(24px + var(--safe-b)); }
@@ -178,7 +178,6 @@ legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: 6px;
 .spine { position: relative; }
 .spine::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 6px; background: linear-gradient(90deg, rgba(0, 0, 0, .28), rgba(255, 255, 255, .14) 70%, transparent); }
 .spine-fiction { background: #2F4560; }
-.spine-nonfiction { background: #35564A; }
 .cover-preview:empty { display: none; }
 
 /* ---- Library ---- */
@@ -463,7 +462,7 @@ legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: 6px;
   body { font-size: 16px; }
   h1 { font-size: 2rem; }
   .page { padding-top: 48px; }
-  .tabbar { bottom: 18px; }
+  .bottom-bar { bottom: 18px; }
 }
 
 /* Home on a computer: the shelf across the top, the book and the month side by side. */
