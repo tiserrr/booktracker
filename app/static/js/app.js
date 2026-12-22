@@ -45,22 +45,39 @@ document.addEventListener("submit", (e) => {
   document.querySelectorAll(`button[form="${form.id}"]`).forEach((b) => setTimeout(() => (b.disabled = true)));
 });
 
-// Record screen: the progress field follows the chosen book's unit (pages, %, or h/m).
-document.addEventListener("change", (e) => {
-  if (e.target.name !== "read_id" || !e.target.dataset.unit) return;
-  const unit = e.target.dataset.unit;
+// Record screen: the progress field follows the chosen book (pages, %, or h/m, and where it was left),
+// and says how many pages were read. Called again after the tab bar swaps in a new page.
+function syncRecord() {
+  const pick = document.querySelector("#record-form input[name=read_id]:checked");
+  if (!pick) return;
   document.querySelectorAll("[data-for-unit]").forEach((group) => {
-    const on = group.dataset.forUnit === unit;
+    const on = group.dataset.forUnit === pick.dataset.unit;
     group.hidden = !on;
     group.querySelectorAll("input").forEach((i) => (i.disabled = !on));
   });
-  // Keep the Talk/Write links pointing at the chosen book.
-  document.querySelectorAll(".mode-switch a").forEach((a) => {
-    const url = new URL(a.href);
-    url.searchParams.set("read", e.target.value);
-    a.href = url.pathname + url.search;
-  });
+  const page = document.querySelector("[data-for-unit=pages] input");
+  if (pick.dataset.unit === "pages" && pick.dataset.from) page.dataset.from = pick.dataset.from;
+  else delete page.dataset.from;
+  showPagesRead();
+}
+function showPagesRead() {
+  const page = document.querySelector("[data-for-unit=pages] input");
+  if (!page) return;
+  const typed = page.value.trim();
+  const n = page.dataset.from && /^\d+$/.test(typed) ? Math.floor(Number(typed) - Number(page.dataset.from)) : 0;
+  const count = String(n).replace(/\B(?=(\d{3})+$)/g, "\u202f");
+  page.closest("[data-for-unit]").querySelector(".pages-read").textContent =
+    n > 0 ? `${count} ${n === 1 ? "page" : "pages"} read` : "";
+}
+document.addEventListener("input", (e) => { if (e.target.name === "progress_end") showPagesRead(); });
+document.addEventListener("change", (e) => { if (e.target.name === "read_id") syncRecord(); });
+// A tapped book closes the list again. Arrow keys (no pointer, detail 0) leave it open.
+document.addEventListener("click", (e) => {
+  const pick = e.detail && e.target.closest(".book-pick");
+  const change = pick && pick.closest(".book-choice").querySelector(".book-change");
+  if (change && change.open) setTimeout(() => (change.open = false));
 });
+syncRecord();
 
 // Running timer: tick the clock locally; the server stays the source of truth.
 // Called again after the tab bar swaps in a new page.
@@ -81,9 +98,29 @@ function startClocks() {
 }
 startClocks();
 
+// A shelf too long for the screen starts at its newest books.
+function showNewestBooks() {
+  document.querySelectorAll(".home-shelf").forEach((s) => (s.scrollLeft = s.scrollWidth));
+}
+showNewestBooks();
+// The wide shelf can't be scrolled while hidden, so do it again when it appears.
+matchMedia("(min-width: 900px)").addEventListener("change", showNewestBooks);
+
+// With many tabs (years) the chosen one may be out of view: move its strip, never the page.
+function showCurrentTab() {
+  document.querySelectorAll(".tabs").forEach((strip) => {
+    const tab = strip.querySelector("[aria-current]");
+    if (!tab) return;
+    const s = strip.getBoundingClientRect(), t = tab.getBoundingClientRect();
+    if (t.left < s.left || t.right > s.right) strip.scrollLeft += t.left + t.width / 2 - s.left - s.width / 2;
+  });
+}
+showCurrentTab();
+
 // Tab bar: light the tapped tab at once, start loading when the finger touches down,
 // and swap in only the new page's body (styles, fonts and scripts stay loaded).
-// Anything unexpected (logged out, an error, a page without the tab bar) falls back to a normal load.
+// Anything unexpected (logged out, an error, a page without the tab bar, new styles or scripts after a deploy)
+// falls back to a normal load.
 (() => {
   const pending = new Map(); // url -> Promise<{ok, html}>, kept briefly so a tap reuses its touch-down fetch
   const load = (url) => {
@@ -98,17 +135,23 @@ startClocks();
     return pending.get(url);
   };
   const tabLink = (e) => {
-    const a = e.target.closest && e.target.closest(".tabbar a");
+    const a = e.target.closest && e.target.closest(".bottom-bar a");
     return a && new URL(a.href).origin === location.origin ? a : null;
   };
+  // Their addresses carry a content hash, so they differ once a deploy has changed them.
+  const assets = (doc) => [...doc.head.querySelectorAll('link[rel="stylesheet"][href^="/static/"], script[src^="/static/"]')]
+    .map((el) => el.getAttribute("href") || el.getAttribute("src")).join(" ");
   const swap = (html) => {
     const doc = new DOMParser().parseFromString(html, "text/html");
-    if (!doc.querySelector(".tabbar")) return false;
+    if (!doc.querySelector(".bottom-bar") || assets(doc) !== assets(document)) return false;
     document.title = doc.title;
     document.body.className = doc.body.className;
     document.body.replaceChildren(...doc.body.childNodes);
     if (window.htmx) window.htmx.process(document.body);
     startClocks();
+    showNewestBooks();
+    showCurrentTab();
+    syncRecord();
     window.scrollTo(0, 0);
     return true;
   };
@@ -136,7 +179,7 @@ startClocks();
     if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     if (a.href === location.href) { pending.delete(a.href); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
-    document.querySelectorAll(".tabbar a[aria-current]").forEach((x) => x.removeAttribute("aria-current"));
+    document.querySelectorAll(".bottom-bar a[aria-current]").forEach((x) => x.removeAttribute("aria-current"));
     a.setAttribute("aria-current", "page");
     go(a.href, true);
   });

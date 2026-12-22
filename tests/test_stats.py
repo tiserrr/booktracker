@@ -43,14 +43,81 @@ def test_estimated_pages_spread_across_months(db, user):
 def test_estimated_not_used_when_read_has_progress_sessions(db, user):
     _, r = finished(db, user, "Imp", "fiction", date(Y, 1, 1), date(Y, 1, 31), pages=300, source="bookmory")
     make_session(db, user, r, date(Y, 1, 15), progress=120, source="app")
+    make_session(db, user, r, date(Y, 1, 16), progress=150, source="app")
     m = stats.pages_per_month(data(db, user), Y)
-    assert m[0].estimated == 0 and m[0].actual == 120
+    # Not the book's 300: only the 120 before the first log here are an estimate.
+    assert round(m[0].estimated, 6) == 120 and m[0].actual == 30
 
 
 def test_estimated_still_used_when_only_retelling_sessions(db, user):
     _, r = finished(db, user, "Imp", "fiction", date(Y, 1, 1), date(Y, 1, 31), pages=310, source="bookmory")
     make_session(db, user, r, date(Y, 1, 31), text="переказ", source="gdoc", retelling_source="imported")
     assert round(stats.pages_per_month(data(db, user), Y)[0].estimated) == 310
+
+
+def continued_import(db, user, started=date(Y, 1, 30), logs=((date(Y, 2, 2), 200), (date(Y, 2, 3), 230)), **kw):
+    """A book imported while being read, then logged here."""
+    r = make_read(db, user, make_book(db, user, total_pages=400), started_on=started, source="bookmory", **kw)
+    for on, page in logs:
+        make_session(db, user, r, on, progress=page, duration=3600)
+    return r
+
+
+def test_first_log_of_a_continued_import_is_spread(db, user):
+    continued_import(db, user)  # 200 pages over 30 January to 2 February, then 30 real ones
+    m = stats.pages_per_month(data(db, user), Y)
+    assert (m[0].estimated, m[0].actual) == (100, 0) and (m[1].estimated, m[1].actual) == (100, 30)
+
+
+def test_page_zero_is_not_the_catch_up_of_a_continued_import(db, user):
+    continued_import(db, user, logs=((date(Y, 1, 31), 0), (date(Y, 2, 2), 200), (date(Y, 2, 3), 230)))
+    d = data(db, user)
+    m = stats.pages_per_month(d, Y)
+    assert (m[0].estimated, m[0].actual) == (100, 0) and (m[1].estimated, m[1].actual) == (100, 30)
+    assert [pages for _, _, pages, _ in stats._timed_entries(d)] == [30]
+
+
+@pytest.mark.parametrize("started", [None, date(Y, 5, 1)])
+def test_catch_up_without_a_valid_start_is_estimated_on_its_day(db, user, started):
+    continued_import(db, user, started=started)
+    m = stats.pages_per_month(data(db, user), Y)
+    assert (m[1].estimated, m[1].actual) == (200, 30) and stats.total_pages(data(db, user), Y) == 230
+
+
+def test_known_start_page_is_not_a_catch_up(db, user):
+    continued_import(db, user, start_value=180)
+    m = stats.pages_per_month(data(db, user), Y)
+    assert (m[1].estimated, m[1].actual) == (0, 50)
+
+
+def test_book_logged_only_when_finished_is_spread(db, user):
+    _, r = finished(db, user, "A", "fiction", date(Y, 1, 31), date(Y, 2, 1), pages=300)
+    make_session(db, user, r, date(Y, 2, 1), progress=300)
+    m = stats.pages_per_month(data(db, user), Y)
+    assert (m[0].estimated, m[1].estimated) == (150, 150) and m[1].actual == 0
+
+
+@pytest.mark.parametrize("started, status, logs", [
+    (date(Y, 2, 1), "finished", ((1, 300),)),             # read in one day
+    (date(Y, 1, 1), "reading", ((1, 300),)),              # not finished
+    (date(Y, 1, 1), "finished", ((1, 100), (2, 300))),    # logged along the way
+])
+def test_other_first_logs_are_real(db, user, started, status, logs):
+    b = make_book(db, user, total_pages=300)
+    r = make_read(db, user, b, status=status, started_on=started,
+                  finished_on=date(Y, 2, logs[-1][0]) if status == "finished" else None)
+    for day, page in logs:
+        make_session(db, user, r, date(Y, 2, day), progress=page)
+    m = stats.pages_per_month(data(db, user), Y)
+    assert m[1].actual == 300 and sum(x.estimated for x in m) == 0
+
+
+def test_backfilled_pages_are_estimated(db, user):
+    r = make_read(db, user, make_book(db, user, total_pages=300), started_on=date(Y, 2, 1))
+    make_session(db, user, r, date(Y, 2, 1), progress=40, source="backfill")
+    make_session(db, user, r, date(Y, 2, 2), progress=55)
+    m = stats.pages_per_month(data(db, user), Y)[1]
+    assert (m.estimated, m.actual) == (40, 15)
 
 
 def test_abandoned_reads_count_only_actual(db, user):
@@ -170,6 +237,39 @@ def test_pages_per_hour_ignores_untimed_and_implausible(db, user):
     assert stats.time_stats(data(db, user), Y).pages_per_hour == 35.0
 
 
+def test_catch_up_never_gives_speed(db, user):
+    continued_import(db, user, logs=((date(Y, 2, 2), 100), (date(Y, 2, 3), 130)))
+    assert stats._speed_entries(data(db, user), Y) == [(30, 1)]
+
+
+def test_duration_of_a_book_logged_only_when_finished_gives_speed(db, user):
+    _, r = finished(db, user, "A", "fiction", date(Y, 1, 1), date(Y, 2, 1), pages=300)
+    make_session(db, user, r, date(Y, 2, 1), progress=300, duration=5 * 3600)
+    assert stats._speed_entries(data(db, user), Y) == [(300, 5)]
+
+
+@pytest.mark.parametrize("progress, duration, entries", [
+    (None, None, [(300, 5)]), (300, None, []), (None, 3600, [])])
+def test_imported_time_gives_speed_only_without_logs(db, user, progress, duration, entries):
+    r = make_read(db, user, make_book(db, user, total_pages=300), status="finished", started_on=date(Y, 1, 1),
+                  finished_on=date(Y, 2, 1), source="bookmory", imported_time_seconds=5 * 3600)
+    make_session(db, user, r, date(Y, 1, 20), progress=progress, duration=duration, text="words")
+    assert stats._speed_entries(data(db, user), Y) == entries
+
+
+def test_backfilled_sessions_never_give_speed(db, user):
+    r = make_read(db, user, make_book(db, user, total_pages=300), started_on=date(Y, 2, 1))
+    make_session(db, user, r, date(Y, 2, 1), progress=40, duration=3600, source="backfill")
+    make_session(db, user, r, date(Y, 2, 2), progress=75, duration=3600)
+    assert stats._speed_entries(data(db, user), Y) == [(35, 1)]
+
+
+@pytest.mark.parametrize("pages, counted", [(4.9, False), (5, True), (150, True), (150.1, False)])
+def test_speed_limits(db, user, pages, counted):
+    _timed(db, user, [(pages, 3600)])
+    assert stats._speed_entries(data(db, user), Y) == ([(pages, 1)] if counted else [])
+
+
 def test_audio_reads_never_give_speed(db, user):
     b = make_book(db, user, total_pages=300, total_minutes=600, fmt="audio")
     r = make_read(db, user, b, unit="minutes", started_on=date(Y, 6, 1))
@@ -182,6 +282,26 @@ def test_time_stats_hours_and_avg(db, user):
     _timed(db, user, [(30, 3600), (60, 1800)])
     ts = stats.time_stats(data(db, user), Y)
     assert ts.hours_per_month[5] == 1.5 and ts.avg_session_minutes == 45.0
+
+
+def test_hours_include_imported_time(db, user):
+    _timed(db, user, [(30, 3600)])
+    b = make_book(db, user, total_pages=100, source="bookmory")
+    make_read(db, user, b, status="finished", started_on=date(Y, 2, 20), finished_on=date(Y, 3, 5),
+              source="bookmory", imported_time_seconds=7200)
+    d = data(db, user)
+    ts = stats.time_stats(d, Y)
+    assert ts.hours_per_month[2] == 2.0 and ts.hours_per_month[5] == 1.0 and ts.hours_total == 3.0
+    assert ts.avg_session_minutes == 60.0  # an imported total is not a session
+    assert stats.time_stats(d, None).hours_total == 3.0
+    assert stats.time_stats(d, Y - 1).hours_total == 0
+
+
+def test_imported_time_of_unfinished_reads_is_not_counted(db, user):
+    b = make_book(db, user, total_pages=100, source="bookmory")
+    make_read(db, user, b, started_on=date(Y, 2, 20), source="bookmory", imported_time_seconds=7200)
+    make_read(db, user, b, status="finished", source="bookmory", imported_time_seconds=7200)  # no finish date
+    assert stats.time_stats(data(db, user), None).hours_total == 0
 
 
 def test_all_stats_empty_dataset(db, user):

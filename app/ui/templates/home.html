@@ -1,47 +1,53 @@
 {% extends "base.html" %}
 {% from "partials/cover.html" import cover %}
 {% block title %}Home{% endblock %}
+{% block page_class %} home{% endblock %}
 {% block content %}
-<header class="page-head home-head">
-  <h1>{{ greeting }}, {{ user.display_name }}</h1>
-  <p class="sub">{% if streak %}Day {{ streak }} of your reading streak.{% else %}Start a streak today.{% endif %}</p>
-</header>
-
-<section class="home-goal" aria-label="{{ year }} goal">
-  {{ ring | safe }}
-  {% if not goal.goal %}<p class="muted small center"><a href="/account/preferences">Set a {{ year }} goal</a></p>{% endif %}
+<section class="home-year">
+  <header class="home-head">
+    <h1>{{ year }}</h1>
+    {% if shelf_caption %}<span class="muted">{{ shelf_caption }}</span>{% endif %}
+  </header>
+  <a class="home-shelf phone" href="/library?shelf=finished" aria-label="{{ shelf_link }}">{{ shelf_phone | safe }}</a>
+  <a class="home-shelf wide" href="/library?shelf=finished" aria-label="{{ shelf_link }}">{{ shelf_wide | safe }}</a>
 </section>
 
-<dl class="key-numbers">
-  <div><dt>pages</dt><dd>{{ pages | fmt_num }}</dd></div>
-  <div><dt>pages a day</dt><dd>{{ pace | fmt_num(1 if pace and pace < 10 else 0) }}</dd></div>
-  <div><dt>days per book</dt><dd>{{ days_per_book | fmt_num }}</dd></div>
-</dl>
+<div class="home-cols">
+  <section class="home-now">
+    <h2>Reading now</h2>
+    {% if current %}
+    <div class="now-list">
+      {% for c in current %}
+      <a class="now" href="/books/{{ c.book.id }}">
+        {{ cover(c.book) }}
+        <span class="now-body">
+          <span class="now-title">{{ c.book.title }}</span>
+          {% if c.book.authors %}<span class="muted now-author">{{ c.book.authors }}</span>{% endif %}
+          {% if c.fraction is not none %}<span class="progress" aria-hidden="true"><span style="width: {{ (c.fraction * 100) | round(1) }}%"></span></span>{% endif %}
+          {% if c.position %}<span class="now-position">{{ c.position }}</span>{% endif %}
+          {% if c.note %}<span class="muted now-note">{{ c.note }}</span>{% endif %}
+        </span>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted now-empty">Nothing on the go. <a class="link" href="/library?shelf=want">Pick your next book from Want to read</a></p>
+    {% endif %}
+  </section>
 
-<section class="home-chart" aria-label="Books per month">
-  {{ bars | safe }}
-</section>
-
-<section class="home-current">
-  <h2>On the go</h2>
-  {% if current %}
-  <ul class="book-list">
-    {% for c in current %}
-    <li><a class="book-row" href="/books/{{ c.book.id }}">
-      {{ cover(c.book) }}
-      <div class="book-row-body">
-        <span class="book-title">{{ c.book.title }}</span>
-        {% if c.book.authors %}<span class="muted book-author">{{ c.book.authors }}</span>{% endif %}
-        {% if c.fraction is not none %}
-        <span class="progress" aria-label="{{ (c.fraction * 100) | round | int }}% read"><span style="width: {{ (c.fraction * 100) | round(1) }}%"></span></span>
-        <span class="muted small">{{ (c.fraction * 100) | round | int }}%{% if c.eta %} · finish around {{ c.eta | fmt_date(today) }}{% endif %}</span>
-        {% endif %}
-      </div>
-    </a></li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  <p class="muted">Nothing on the go. <a href="/library?shelf=want">Pick your next book</a>.</p>
-  {% endif %}
-</section>
+  <section class="home-month{% if not numbers %} full{% endif %}">
+    <header class="home-head">
+      <h2>{{ month_name }}</h2>
+      {% if daily_numbers %}<span class="muted">pages each day</span>{% endif %}
+    </header>
+    <div class="month-row">
+      {{ month | safe }}
+      {% if numbers %}
+      <ul class="month-side">
+        {% for value, caption in numbers %}<li><b>{{ value }}</b> <span class="muted">{{ caption }}</span></li>{% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+  </section>
+</div>
 {% endblock %}

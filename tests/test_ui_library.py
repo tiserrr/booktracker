@@ -1,10 +1,14 @@
-from datetime import date
+import re
+from datetime import UTC, date, datetime
 
 import pytest
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 
 from app import models
+from app.domain import preferences
 from app.ui.format import fmt_duration, progress_label
-from tests.factories import make_book, make_read, make_session
+from tests.factories import make_book, make_read, make_series, make_session
 
 
 def _commit(db):
@@ -286,3 +290,229 @@ def test_story_escapes_html(auth_client, db, user):
     _finished(db, user, b, 2025, "<b>bold</b>")
     _commit(db)
     assert "&lt;b&gt;bold&lt;/b&gt;" in auth_client.get(f"/books/{b.id}").text
+
+
+# ---- library grid and book page ----------------------------------------------------------
+
+def _cards(html):
+    """The grid's cards, by book title."""
+    cards = re.findall(r'<li class="card">.*?</li>', html, re.DOTALL)
+    return {re.search(r'class="visually-hidden card-title">(.*?)</span>', c, re.DOTALL)[1]: c for c in cards}
+
+
+def _caption(card):
+    """The visible words under a cover."""
+    under = card.split('<div class="caption">', 1)[1]
+    under = re.sub(r'<span class="visually-hidden[^"]*">.*?</span>', "", under, flags=re.DOTALL)
+    return " ".join(re.sub(r"<[^>]+>", " ", under).split())
+
+
+def test_library_captions(auth_client, db, user):
+    year = date.today().year
+    for title, on, rating in [("Rated", date(2024, 6, 3), 4.5), ("Unrated", date(year, 1, 15), None),
+                              ("Whole", date(year, 1, 16), 4.0)]:
+        make_read(db, user, make_book(db, user, title=title), status="finished", finished_on=on, rating=rating)
+    make_read(db, user, make_book(db, user, title="Undated"), status="finished")
+    half = make_book(db, user, title="Half", total_pages=400)
+    make_session(db, user, make_read(db, user, half), date(year, 1, 2), progress=160)
+    make_read(db, user, make_book(db, user, title="Fresh", total_pages=400))
+    wanted = make_book(db, user, title="Wanted")
+    make_read(db, user, make_book(db, user, title="Shelved"), status="paused")
+    make_read(db, user, make_book(db, user, title="Dropped"), status="abandoned")
+    make_book(db, user, title="Numbered", series=make_series(db, user, "Dune"), series_number=2)
+    _commit(db)
+
+    finished = _cards(auth_client.get("/library?shelf=finished").text)
+    assert _caption(finished["Rated"]) == "Jun 2024 4.5 ★"
+    assert _caption(finished["Unrated"]) == "January"
+    assert _caption(finished["Whole"]) == "January 4 ★"
+    assert _caption(finished["Undated"]) == ""
+
+    reading = _cards(auth_client.get("/library?shelf=reading").text)
+    assert _caption(reading["Half"]) == "40%"
+    assert _caption(reading["Fresh"]) == ""
+
+    want = _cards(auth_client.get("/library?shelf=want").text)
+    assert _caption(want["Wanted"]) == "Start"
+    assert f'href="/books/{wanted.id}/start"' in want["Wanted"]
+    assert 'aria-label="Start reading Wanted"' in want["Wanted"]
+    assert _caption(want["Numbered"]) == "Dune #2 Start"
+
+    paused = _cards(auth_client.get("/library?shelf=paused_abandoned").text)
+    assert _caption(paused["Shelved"]) == "Paused"
+    assert _caption(paused["Dropped"]) == "Abandoned"
+
+
+def test_library_tab_labels_and_counts(auth_client, db, user):
+    make_book(db, user, title="Wanted")
+    _commit(db)
+    html = auth_client.get("/library").text
+    tabs = re.search(r'aria-label="Shelves">(.*?)</nav>', html, re.DOTALL)[1]
+    assert " ".join(re.sub(r"<[^>]+>", " ", tabs).split()) == "Reading 0 Want 1 Finished 0 Paused 0"
+
+
+def test_finished_newest_first(auth_client, db, user):
+    for title, on in [("Old", date(2024, 3, 1)), ("Undated", None), ("New", date(2026, 5, 1)),
+                      ("Middle", date(2025, 8, 1))]:
+        make_read(db, user, make_book(db, user, title=title), status="finished", finished_on=on)
+    _commit(db)
+    assert list(_cards(auth_client.get("/library?shelf=finished").text)) == ["New", "Middle", "Old", "Undated"]
+
+
+def test_book_without_image_gets_drawn_cover(auth_client, db, user):
+    drawn = make_book(db, user, title="<b>A&B</b>")
+    pictured = make_book(db, user, title="Pictured")
+    pictured.cover_path = "covers/1.jpg"
+    _commit(db)
+    for url in ("/library?shelf=want", f"/books/{drawn.id}"):
+        html = auth_client.get(url).text
+        assert 'class="drawn-cover"' in html and "<b>A&B</b>" not in html
+        assert 'aria-label="Cover of &lt;b&gt;A&amp;B&lt;/b&gt;"' in html
+    card = _cards(auth_client.get("/library?shelf=want").text)["Pictured"]
+    assert 'src="/covers/1.jpg"' in card and "drawn-cover" not in card
+
+
+def test_book_page_rating_and_nothing_without_data(auth_client, db, user):
+    rated, unrated, fresh = (make_book(db, user, title=t) for t in ("Rated", "Unrated", "Fresh"))
+    make_read(db, user, rated, status="finished", finished_on=date(2025, 6, 3), rating=4.5)
+    make_read(db, user, unrated, status="finished", finished_on=date(2025, 6, 3))
+    make_read(db, user, fresh)
+    _commit(db)
+    assert "4.5 ★" in auth_client.get(f"/books/{rated.id}").text
+    assert "stars-inline" not in auth_client.get(f"/books/{unrated.id}").text
+    html = auth_client.get(f"/books/{fresh.id}").text
+    assert 'class="progress' not in html and "finish around" not in html and "% read" not in html
+
+
+def _status(client, book) -> str:
+    """The book page's status section, down to its buttons."""
+    html = client.get(f"/books/{book.id}").text
+    status = html.split('class="status"', 1)[1].split("</section>", 1)[0].split('class="actions"', 1)[0]
+    return " ".join(status.split())
+
+
+def test_no_progress_is_said_only_when_nothing_is_logged(auth_client, db, user):
+    zero = make_book(db, user, title="Zero", total_pages=300)
+    make_session(db, user, make_read(db, user, zero), date(2026, 12, 2), progress=0)
+    fresh = make_book(db, user, title="Fresh", total_pages=300)
+    make_read(db, user, fresh)
+    _commit(db)
+    assert _caption(_cards(auth_client.get("/library").text)["Zero"]) == ""
+    for book in (zero, fresh):
+        status = _status(auth_client, book)
+        assert "no progress logged yet" in status
+        for absent in ("0%", "p. ", 'class="progress', "a day", "finish around"):
+            assert absent not in status
+    assert "p. 0–0" not in auth_client.get(f"/books/{zero.id}").text
+
+
+@pytest.mark.parametrize(("totals", "progress"), [({"total_pages": 1084}, 4), ({}, 57)])
+def test_position_without_a_percentage(auth_client, db, user, totals, progress):
+    book = make_book(db, user, title="Long", **totals)
+    read = make_read(db, user, book, started_on=date(2026, 12, 1))
+    make_session(db, user, read, date(2026, 12, 2), progress=progress)
+    _commit(db)
+    assert _caption(_cards(auth_client.get("/library").text)["Long"]) == ""
+    status = _status(auth_client, book)
+    assert f"<p>p. {progress}</p>" in status
+    for absent in ("no progress", "%", 'class="progress'):
+        assert absent not in status
+    read.status = "paused"
+    _commit(db)
+    status = _status(auth_client, book)
+    assert f"p. {progress} <span" in status and "· Paused" in status
+
+
+def test_slow_start_keeps_pace_and_finish_date(auth_client, db, user, monkeypatch):
+    monkeypatch.setattr(preferences, "_now", lambda: datetime(2026, 12, 8, 18, tzinfo=UTC))
+    book = make_book(db, user, total_pages=1084)
+    read = make_read(db, user, book, started_on=date(2026, 12, 1))
+    make_session(db, user, read, date(2026, 12, 2), progress=2)
+    make_session(db, user, read, date(2026, 12, 7), progress=4)
+    _commit(db)
+    status = _status(auth_client, book)
+    assert "<p>p. 4</p>" in status and "0.4 pages a day · finish around" in status
+
+
+@pytest.mark.parametrize(("unit", "totals", "progress", "line"), [
+    ("pages", {"total_pages": 400}, 100, "25% read · p. 100"),
+    ("percent", {}, 45, "45% read"),
+    ("minutes", {"total_minutes": 520}, 130, "25% read · 2h 10m"),
+    ("minutes", {}, 130, "2h 10m"),
+])
+def test_position_in_each_unit(auth_client, db, user, unit, totals, progress, line):
+    book = make_book(db, user, **totals)
+    make_session(db, user, make_read(db, user, book, unit=unit), date(2026, 12, 2), progress=progress)
+    _commit(db)
+    assert f"<p>{line}</p>" in _status(auth_client, book)
+
+
+@pytest.mark.parametrize(("started", "line"), [
+    (date(2026, 12, 1), ">3 days, from"), (date(2026, 12, 3), ">1 day, from"), (date(2026, 12, 9), None)])
+def test_days_a_finished_book_took(auth_client, db, user, started, line):
+    book = make_book(db, user)
+    make_read(db, user, book, status="finished", started_on=started, finished_on=date(2026, 12, 3))
+    _commit(db)
+    status = _status(auth_client, book)
+    if line:
+        assert line in status
+    else:
+        assert ", from" not in status
+
+
+def test_library_queries_do_not_grow_with_books(auth_client, db, user):
+    def add(n):
+        for i in range(n):
+            book = make_book(db, user, title=f"Book {i}", total_pages=300)
+            make_session(db, user, make_read(db, user, book), date(2026, 12, 2), progress=30)
+        _commit(db)
+
+    def queries():
+        seen = []
+
+        def listen(*args):
+            seen.append(args[2])
+
+        event.listen(Engine, "before_cursor_execute", listen)
+        try:
+            assert "10%" in auth_client.get("/library").text
+        finally:
+            event.remove(Engine, "before_cursor_execute", listen)
+        return len(seen)
+
+    add(1)
+    one = queries()
+    add(9)
+    assert queries() == one
+
+
+def test_book_page_one_filled_button(auth_client, db, user):
+    """Record, Resume or Start is the filled one; the forms that open under it are outlined."""
+    reading, done = make_book(db, user, title="Reading"), make_book(db, user, title="Done")
+    make_read(db, user, reading)
+    make_read(db, user, done, status="finished", finished_on=date(2025, 6, 3))
+    _commit(db)
+    html = auth_client.get(f"/books/{reading.id}").text
+    assert html.count("btn-primary") == 1 and "Mark as finished" in html
+    html = auth_client.get(f"/books/{done.id}").text
+    assert html.count("btn-primary") == 1 and "Save date" in html and "Read again" in html
+
+
+def test_book_page_finish_or_abandon_without_a_date(auth_client, db, user):
+    done, dropped = make_book(db, user, title="Done"), make_book(db, user, title="Dropped")
+    make_read(db, user, done, status="finished", rating=4.5)
+    make_read(db, user, dropped, status="abandoned")
+    _commit(db)
+    words = {}
+    for book in (done, dropped):
+        html = auth_client.get(f"/books/{book.id}").text
+        status = html.split('class="status"', 1)[1].split("<details", 1)[0].split("</section>", 1)[0]
+        words[book.title] = " ".join(re.sub(r"<[^>]+>", " ", status.split(">", 1)[1]).split())
+    assert words == {"Done": "Finished, 4.5 ★", "Dropped": "Abandoned."}
+
+
+def test_save_date_is_full_width(auth_client, db, user):
+    book = make_book(db, user)
+    make_read(db, user, book, status="finished", finished_on=date(2025, 6, 3))
+    _commit(db)
+    assert 'class="btn btn-primary btn-block" type="submit">Save date<' in auth_client.get(f"/books/{book.id}").text

@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, date, datetime
 
 from app import models
@@ -15,7 +16,6 @@ def _two_reads(db, user):
 
 def _checked_read(html: str) -> int:
     """The read_id of the preselected book radio."""
-    import re
     m = re.search(r'name="read_id" value="(\d+)"[^>]*checked', html)
     assert m, "no preselected book"
     return int(m.group(1))
@@ -47,7 +47,7 @@ def test_record_with_no_reading_books(auth_client):
 def test_write_mode_saves_typed_retelling(auth_client, db, user):
     ra, _ = _two_reads(db, user)
     html = auth_client.get("/record").text
-    assert "<textarea" in html and "Save retelling" in html and "Voice arrives soon" in html
+    assert "<textarea" in html and "Save retelling" in html
     r = auth_client.post("/record", data={"read_id": ra.id, "progress_end": "120",
                                           "retelling_text": "Пол зустрічає фрименів."}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].startswith(f"/books/{ra.book_id}")
@@ -79,19 +79,81 @@ def test_empty_save_rerenders_with_error(auth_client, db, user):
     assert db.query(models.ReadingSession).count() == 0
 
 
-def test_input_mode_remembered(app, auth_client, db, user):
+def _page_input(html: str) -> str:
+    """The "Stopped at page" input tag."""
+    return re.search(r'<input name="progress_end" inputmode="numeric"[^>]*>', html).group(0)
+
+
+def test_record_has_no_talk_until_voice_works(app, auth_client, db, user):
     _two_reads(db, user)
-    # Without voice, talk can't be chosen: the page stays in write mode.
+    app.state.settings.voice_enabled = True
     html = auth_client.get("/record?mode=talk").text
-    assert "<textarea" in html
+    assert "<textarea" in html and "Talk" not in html and "lamp" not in html
+
+
+def test_input_mode_still_remembered(app, auth_client, db, user):
+    _two_reads(db, user)
     app.state.settings.voice_enabled = True
     auth_client.get("/record?mode=talk")
-    html = auth_client.get("/record").text
-    assert 'data-mode="talk"' in html and "Hold the lamp" in html
+    db.expire_all()
+    assert db.query(models.UserPreferences).filter_by(user_id=user.id).one().retelling_input_mode == "talk"
     auth_client.get("/record?mode=write")
     db.expire_all()
     assert db.query(models.UserPreferences).filter_by(user_id=user.id).one().retelling_input_mode == "write"
-    assert 'data-mode="write"' in auth_client.get("/record").text
+
+
+def test_record_shows_where_you_stopped(auth_client, db, user):
+    ra, rb = _two_reads(db, user)
+    make_session(db, user, ra, date(2026, 12, 1), progress=160)
+    make_session(db, user, rb, date(2026, 11, 1), progress=1200)
+    db.commit()
+    html = auth_client.get(f"/record?read={ra.id}").text
+    assert 'data-from="160"' in _page_input(html)
+    assert "You stopped at page 160" in html and "You stopped at page 1\u202f200" in html
+    # Every book carries its own position, so choosing another one can update the page field.
+    assert re.search(rf'value="{rb.id}" data-unit="pages" data-from="1200"', html)
+    assert "Change" in html
+
+
+def test_record_position_zero_counts_as_none(auth_client, db, user):
+    ra = make_read(db, user, make_book(db, user, title="Dune", total_pages=412))
+    db.commit()
+    make_session(db, user, ra, date(2026, 12, 1), progress=0)
+    db.commit()
+    html = auth_client.get("/record").text
+    assert "data-from" not in html and "Just started" in html and "You stopped" not in html
+    assert "Change" not in html  # nothing to change to
+
+
+def test_record_position_in_percent_and_from_a_midway_start(auth_client, db, user):
+    pc = make_read(db, user, make_book(db, user, title="Percent", total_pages=300), unit="percent")
+    mid = make_read(db, user, make_book(db, user, title="Midway", total_pages=300))
+    mid.start_value = 90
+    make_session(db, user, pc, date(2026, 12, 1), progress=45)
+    db.commit()
+    html = auth_client.get("/record").text
+    assert "You stopped at 45%" in html and "You stopped at page 90" in html
+    assert 'data-from' not in _page_input(html)  # the chosen book is measured in percent
+    assert 'data-from="90"' in _page_input(auth_client.get(f"/record?read={mid.id}").text)
+
+
+def test_start_timer_sits_in_the_form_only_while_idle(auth_client, db, user):
+    ra, _ = _two_reads(db, user)
+    auth_client.patch("/api/v1/preferences", json={"track_reading_time": True})
+    html = auth_client.get("/record").text
+    assert html.index('id="record-form"') < html.index('formaction="/record/timer/start"')
+    auth_client.post("/record/timer/start", data={"read_id": ra.id})
+    html = auth_client.get("/record").text
+    assert "/record/timer/start" not in html
+    assert html.index('action="/record/timer/pause"') < html.index('id="record-form"')
+
+
+def test_error_keeps_typed_values(auth_client, db, user):
+    ra, _ = _two_reads(db, user)
+    r = auth_client.post("/record", data={"read_id": ra.id, "progress_end": "12", "retelling_text": "Kept words",
+                                          "when": "other", "on": "2999-01-01"})
+    assert r.status_code == 422
+    assert "Kept words" in r.text and 'value="12"' in _page_input(r.text) and 'value="2999-01-01"' in r.text
 
 
 def test_log_progress_when_retellings_off(auth_client, db, user):

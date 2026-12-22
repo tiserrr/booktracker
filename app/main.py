@@ -20,6 +20,7 @@ from app.security import SecurityMiddleware
 from app.ui import routes as ui_routes
 from app.ui.assets import VersionedStatic, static_url
 from app.ui.format import FILTERS
+from app.ui.pictures import drawn_cover
 
 HERE = Path(__file__).parent
 
@@ -34,6 +35,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.templates.env.filters.update(FILTERS)
     app.state.templates.env.globals["progress_label"] = FILTERS["progress_label"]
     app.state.templates.env.globals["static"] = static_url
+    app.state.templates.env.globals["drawn_cover"] = drawn_cover
     app.state.rate_limiter = auth.RateLimiter()
     app.state.ip_login_limiter = auth.RateLimiter(20, 15 * 60)
     app.state.link_limiter = auth.RateLimiter(10, 15 * 60)

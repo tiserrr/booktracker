@@ -113,8 +113,8 @@ def test_workflow_deploy_job_token_is_read_only():
     assert "packages: read" in deploy_job
 
 
-# Re-graded: spec 7.6 lists words retold per month and hours per month
-def test_stats_page_shows_monthly_words_and_hours(auth_client, db, user, monkeypatch):
+# The 2026-12-22 redesign (its sections 5 and 6) replaced the monthly words and hours charts of spec 7.6
+def test_stats_page_shows_hours_and_no_short_retellings(auth_client, db, user, monkeypatch):
     monkeypatch.setattr(preferences, "_now", lambda: datetime(2026, 12, 8, 18, tzinfo=UTC))
     auth_client.patch("/api/v1/preferences", json={"track_reading_time": True})
     b = make_book(db, user, total_pages=300)
@@ -122,5 +122,5 @@ def test_stats_page_shows_monthly_words_and_hours(auth_client, db, user, monkeyp
     make_session(db, user, r, date(2026, 3, 2), progress=30, duration=3600, text="один два три")
     db.commit()
     html = auth_client.get("/stats").text
-    assert "Words retold per month" in html and "<title>Mar: 3 words</title>" in html
-    assert "Hours per month" in html and "<title>Mar: 1.0 h</title>" in html
+    assert "Reading time" in html and "hour this year" in html
+    assert "retelling" not in html.lower()  # three words are too few for a book of one's own

@@ -20,7 +20,7 @@
   <h2>Invites</h2>
   <form method="post" action="/admin/invites" class="invite-form row">
     <label class="grow">Who is it for? <input name="note" maxlength="100" placeholder="Optional, e.g. Anna"></label>
-    <button class="btn btn-primary" type="submit">New invite link</button>
+    <button class="btn{% if not new_link %} btn-primary{% endif %}" type="submit">New invite link</button>
   </form>
   {% if invites %}
   <ul class="admin-list">

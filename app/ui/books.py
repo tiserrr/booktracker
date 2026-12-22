@@ -16,7 +16,7 @@ from app.domain import booksearch, finish, library, sessions
 from app.domain.library import BookIn, InvalidTransition
 from app.domain.ownership import NotFound, get_owned
 from app.domain.preferences import get_prefs, user_today
-from app.domain.progress import ordered, pace_and_eta, progress_fraction
+from app.domain.progress import last_progress, ordered, pace_and_eta, progress_fraction
 from app.domain.sessions import SessionIn
 from app.ui.render import render
 from app.ui.story import choose, story_reads
@@ -24,8 +24,7 @@ from app.ui.when import WhenError, parse_when
 
 router = APIRouter()
 
-SHELVES = [("reading", "Reading"), ("want", "Want to read"), ("finished", "Finished"),
-           ("paused_abandoned", "Paused & abandoned")]
+SHELVES = [("reading", "Reading"), ("want", "Want"), ("finished", "Finished"), ("paused_abandoned", "Paused")]
 BOOK_FIELDS = ("title", "authors", "kind", "total_pages", "total_minutes", "format", "isbn", "publisher",
                "series_name", "series_number", "cover_url")
 FIELD_ERRORS = {"title": "Add a title", "kind": "Choose fiction or non-fiction",
@@ -48,15 +47,18 @@ def _redirect(url: str) -> RedirectResponse:
 # ---- library -------------------------------------------------------------------
 
 def read_summary(book: models.Book, today: date) -> dict:
-    """Shelf, progress fraction, pace and ETA for a book's latest read."""
+    """Shelf, position, progress fraction, pace and ETA for a book's latest read; None for what isn't known."""
     read = library.latest_read(book)
     out = {"read": read, "shelf": library.shelf(book), "fraction": None, "pace": None, "eta": None, "last": None}
     if read is None:
         return out
     ss = ordered(read.sessions)
-    out["fraction"] = progress_fraction(read, ss, book)
-    vals = [s.progress_end for s in ss if s.progress_end is not None]
-    out["last"] = vals[-1] if vals else None
+    last = last_progress(ss)
+    if last is None or round(last) <= 0:  # "Page 0" and "0% read" are no progress
+        return out
+    out["last"], fraction = last, progress_fraction(read, ss, book)
+    if fraction is not None and round(fraction * 100) > 0:  # never "0%": the position says it better
+        out["fraction"] = fraction
     if read.status == "reading":
         out["pace"], out["eta"] = pace_and_eta(read, ss, book, today)
     return out
@@ -73,8 +75,10 @@ def library_page(request: Request, shelf: str = "reading", q: str = "",
     for b in everything:
         s = library.shelf(b)
         counts["paused_abandoned" if s in ("paused", "abandoned") else s] += 1
-    books = library.search_books(db, user, q, None if q.strip() else shelf)
+    books = library.search_books(db, user, q, None if q.strip() else shelf, with_progress=True)
     items = [(b, read_summary(b, today)) for b in books]
+    if shelf == "finished" and not q.strip():  # newest first; unknown finish dates last
+        items.sort(key=lambda item: item[1]["read"].finished_on or date.min, reverse=True)
     return render(request, db, user, "library.html", "library", shelves=SHELVES, shelf=shelf, q=q,
                   items=items, counts=counts)
 

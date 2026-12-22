@@ -4,8 +4,8 @@ from app import models
 
 
 def make_book(db, user, title="Book", kind="fiction", total_pages=None, total_minutes=None, fmt=None,
-              series=None, series_number=None, source="app"):
-    b = models.Book(user_id=user.id, title=title, authors="A", kind=kind, total_pages=total_pages,
+              series=None, series_number=None, source="app", authors="A"):
+    b = models.Book(user_id=user.id, title=title, authors=authors, kind=kind, total_pages=total_pages,
                     total_minutes=total_minutes, format=fmt, tags=[], source=source, series_number=series_number)
     if series is not None:
         b.series_id = series.id

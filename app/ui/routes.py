@@ -1,7 +1,6 @@
 from fastapi import APIRouter
 
 from app.ui import account, admin, books, record, signup, stats_pages
-from app.ui.stats_pages import greeting  # noqa: F401  (re-exported for tests)
 
 router = APIRouter()
 router.include_router(stats_pages.router)

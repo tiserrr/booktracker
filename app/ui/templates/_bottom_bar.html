@@ -1,0 +1,9 @@
+<nav class="bottom-bar" aria-label="Main">
+  <ul>
+    <li><a href="/"{% if active == "home" %} aria-current="page"{% endif %}>Home</a></li>
+    <li><a href="/library"{% if active == "library" %} aria-current="page"{% endif %}>Library</a></li>
+    <li class="centre"><a href="/record"{% if active == "record" %} aria-current="page"{% endif %}><span>{{ "Record" if nav_center == "record" else "Log" }}</span></a></li>
+    <li><a href="/stats"{% if active == "stats" %} aria-current="page"{% endif %}>Stats</a></li>
+    <li><a href="/account/preferences"{% if active == "account" %} aria-current="page"{% endif %}>Account</a></li>
+  </ul>
+</nav>

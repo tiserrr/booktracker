@@ -3,7 +3,7 @@
 <li class="session">
   <div class="session-head">
     <span class="session-date">{{ s.date | fmt_date(today) }}</span>
-    {% if s.progress_end is not none %}<span class="session-range">{{ progress_label(row.start, s.progress_end, read.progress_unit) }}</span>{% endif %}
+    {% if s.progress_end %}<span class="session-range">{{ progress_label(row.start, s.progress_end, read.progress_unit) }}</span>{% endif %}
     {% if prefs.track_reading_time and s.duration_seconds %}<span class="muted">{{ s.duration_seconds | fmt_duration }}</span>{% endif %}
     <span class="session-actions">
       <a href="/sessions/{{ s.id }}/edit">Edit</a>

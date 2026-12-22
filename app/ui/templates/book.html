@@ -1,37 +1,39 @@
 {% extends "base.html" %}
 {% from "partials/cover.html" import cover %}
 {% block title %}{{ book.title }}{% endblock %}
+{% block page_class %} book-page{% endblock %}
 {% block content %}
 {% set sm = summary %}
 {% set read = sm.read %}
-<a class="back" href="/library">Library</a>
+<div class="book-top spread">
+  <a class="back" href="/library">Library</a>
+  <a class="link" href="/books/{{ book.id }}/edit" aria-label="Edit book">Edit</a>
+</div>
 {% for n in notices %}<p class="notice" role="status">Saved. {{ n }}.</p>{% else %}{% if saved %}<p class="notice saved" role="status">Saved.</p>{% endif %}{% endfor %}
 
 <header class="book-head">
   {{ cover(book, "lg") }}
-  <div class="book-head-body">
-    <span class="kind kind-{{ book.kind }}">{{ "Non-fiction" if book.kind == "nonfiction" else "Fiction" }}</span>
-    <h1>{{ book.title }}</h1>
-    {% if book.authors %}<p class="muted author">{{ book.authors }}</p>{% endif %}
-    {% if book.series %}<p class="series">{{ book.series.name }}{% if book.series_number is not none %}, book {{ '%g' % book.series_number }}{% endif %}</p>{% endif %}
-    <p class="muted small">{% if book.total_pages %}{{ book.total_pages }} pages{% endif %}{% if book.total_minutes %}{% if book.total_pages %} · {% endif %}{{ book.total_minutes | fmt_value("minutes") }} audio{% endif %}</p>
-  </div>
+  <h1>{{ book.title }}</h1>
+  {% if book.authors %}<p class="muted author">{{ book.authors }}</p>{% endif %}
+  {% if book.series %}<p class="muted series">{{ book.series.name }}{% if book.series_number is not none %}, book {{ '%g' % book.series_number }}{% endif %}</p>{% endif %}
+  <p class="muted small">{{ "Non-fiction" if book.kind == "nonfiction" else "Fiction" }}{% if book.total_pages %} · {{ book.total_pages | fmt_num }} pages{% endif %}{% if book.total_minutes %} · {{ book.total_minutes | fmt_value("minutes") }} audio{% endif %}</p>
 </header>
 
-<section class="panel status-panel">
+<section class="status">
   {% if read is none %}
     <p class="muted">Not started yet.</p>
   {% elif read.status in ("reading", "paused") %}
-    {% if sm.fraction is not none %}
-    <div class="spread small"><span>{{ (sm.fraction * 100) | round | int }}% read{% if sm.last is not none %} · {{ sm.last | fmt_value(read.progress_unit) }}{% endif %}</span>
-      {% if read.status == "paused" %}<span class="muted">Paused</span>{% endif %}</div>
-    <span class="progress progress-lg"><span style="width: {{ (sm.fraction * 100) | round(1) }}%"></span></span>
+    {% if sm.last is not none %}
+    {% set position = sm.last | fmt_value(read.progress_unit) %}
+    <p>{% if sm.fraction is none %}{{ position }}{% else %}{{ (sm.fraction * 100) | round | int }}% read{% if read.progress_unit != "percent" %} · {{ position }}{% endif %}{% endif %}{% if read.status == "paused" %} <span class="muted">· Paused</span>{% endif %}</p>
+    {% if sm.fraction is not none %}<span class="progress progress-lg"><span style="width: {{ (sm.fraction * 100) | round(1) }}%"></span></span>{% endif %}
     {% else %}<p class="muted">{{ "Paused." if read.status == "paused" else "Reading — no progress logged yet." }}</p>{% endif %}
     {% if sm.pace %}<p class="muted small pace">{{ sm.pace | fmt_pace(read.progress_unit) }}{% if sm.eta %} · finish around {{ sm.eta | fmt_date(today) }}{% endif %}</p>{% endif %}
     {% if read.started_on %}<p class="muted small">Started {{ read.started_on | fmt_date(today) }}</p>{% endif %}
   {% elif read.status == "finished" %}
-    <p>Finished {{ read.finished_on | fmt_date(today) }}{% if read.rating %} <span class="stars-inline" aria-label="Rated {{ read.rating }} of 5">{{ read.rating | fmt_rating }}</span>{% endif %}</p>
-    {% if read.started_on and read.finished_on %}<p class="muted small">{{ (read.finished_on - read.started_on).days + 1 }} days, from {{ read.started_on | fmt_date(today) }}</p>{% endif %}
+    <p>Finished{% if read.finished_on %} {{ read.finished_on | fmt_date(today) }}{% endif %}{% if read.rating %}, <span class="stars-inline" aria-label="Rated {{ read.rating }} of 5">{{ read.rating | fmt_rating }}</span>{% endif %}</p>
+    {% set days = (read.finished_on - read.started_on).days + 1 if read.started_on and read.finished_on else 0 %}
+    {% if days >= 1 %}<p class="muted small">{{ days }} day{{ "" if days == 1 else "s" }}, from {{ read.started_on | fmt_date(today) }}</p>{% endif %}
     <details class="change-date"{% if error %} open{% endif %}>
       <summary>Change finish date</summary>
       <form method="post" action="/reads/{{ read.id }}/finish-date" class="finish-form" data-once>
@@ -39,49 +41,48 @@
         {% if ask_last %}<div class="field"><label>{{ last_label }} <span class="muted">(optional)</span>
             <input name="last" inputmode="decimal" value="{{ values.last or '' }}"></label></div>{% endif %}
         {% include "partials/when_field.html" %}
-        <button class="btn btn-primary" type="submit">Save date</button>
+        <button class="btn btn-primary btn-block" type="submit">Save date</button>
       </form>
     </details>
   {% else %}
-    <p class="muted">Abandoned {{ read.finished_on | fmt_date(today) }}.</p>
+    <p class="muted">Abandoned{% if read.finished_on %} {{ read.finished_on | fmt_date(today) }}{% endif %}.</p>
   {% endif %}
 
+  {% if read is none %}
   <div class="actions">
-    {% if read is none %}
-      <a class="btn btn-primary" href="/books/{{ book.id }}/start">Start reading</a>
-    {% elif read.status in ("reading", "paused") %}
-      {% if read.status == "reading" %}<a class="btn btn-primary" href="/record?read={{ read.id }}">{{ "Record" if prefs.retellings_enabled else "Log progress" }}</a>
-      <form method="post" action="/reads/{{ read.id }}/pause"><button class="btn">Pause</button></form>
-      {% else %}<form method="post" action="/reads/{{ read.id }}/resume"><button class="btn btn-primary">Resume</button></form>{% endif %}
-      <details class="finish"{% if error %} open{% endif %}>
-        <summary class="btn">Finish</summary>
-        <form method="post" action="/reads/{{ read.id }}/finish" class="finish-form" data-once>
-          {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
-          <fieldset class="rating">
-            <legend>Your rating <span class="muted">(optional)</span></legend>
-            <div class="stars">
-              {% for v in [5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5] %}
-              <input type="radio" id="r{{ v }}" name="rating" value="{{ v }}"{% if values.rating == v | string %} checked{% endif %}><label for="r{{ v }}" class="{{ 'half' if v % 1 else 'full' }}" title="{{ v }}"><span class="visually-hidden">{{ v }} stars</span></label>
-              {% endfor %}
-            </div>
-          </fieldset>
-          {% if ask_last %}<div class="field"><label>{{ last_label }} <span class="muted">(optional)</span>
-            <input name="last" inputmode="decimal" value="{{ values.last or '' }}"></label></div>{% endif %}
-          {% include "partials/when_field.html" %}
-          <button class="btn btn-primary" type="submit">Mark as finished</button>
-        </form>
-      </details>
-      <form method="post" action="/reads/{{ read.id }}/abandon" data-confirm="Abandon “{{ book.title }}”? You can always read it again later."><button class="btn btn-quiet">Abandon</button></form>
-    {% else %}
-      <form method="post" action="/books/{{ book.id }}/start"><button class="btn btn-primary">Read again</button></form>
-    {% endif %}
-    <a class="btn btn-quiet" href="/books/{{ book.id }}/edit">Edit book</a>
+    <a class="btn btn-primary main" href="/books/{{ book.id }}/start">Start reading</a>
   </div>
+  {% elif read.status in ("reading", "paused") %}
+  <div class="actions">
+    {% if read.status == "reading" %}<a class="btn btn-primary main" href="/record?read={{ read.id }}">{{ "Record" if prefs.retellings_enabled else "Log progress" }}</a>
+    <form method="post" action="/reads/{{ read.id }}/pause"><button class="btn">Pause</button></form>
+    {% else %}<form method="post" action="/reads/{{ read.id }}/resume" class="main"><button class="btn btn-primary">Resume</button></form>{% endif %}
+    <details class="finish"{% if error %} open{% endif %}>
+      <summary class="btn">Finish</summary>
+      <form method="post" action="/reads/{{ read.id }}/finish" class="finish-form" data-once>
+        {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+        <fieldset class="rating">
+          <legend>Your rating <span class="muted">(optional)</span></legend>
+          <div class="stars">
+            {% for v in [5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5] %}
+            <input type="radio" id="r{{ v }}" name="rating" value="{{ v }}"{% if values.rating == v | string %} checked{% endif %}><label for="r{{ v }}" class="{{ 'half' if v % 1 else 'full' }}" title="{{ v }}"><span class="visually-hidden">{{ v }} stars</span></label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        {% if ask_last %}<div class="field"><label>{{ last_label }} <span class="muted">(optional)</span>
+          <input name="last" inputmode="decimal" value="{{ values.last or '' }}"></label></div>{% endif %}
+        {% include "partials/when_field.html" %}
+        <button class="btn btn-block" type="submit">Mark as finished</button>
+      </form>
+    </details>
+    <form method="post" action="/reads/{{ read.id }}/abandon" data-confirm="Abandon “{{ book.title }}”? You can always read it again later."><button class="btn btn-quiet">Abandon</button></form>
+  </div>
+  {% endif %}
 </section>
 
 {% if story %}
 {% set read_q = "&read=%d" % chosen.read.id if story | length > 1 else "" %}
-<nav class="view-switch" aria-label="Show retellings as">
+<nav class="tabs view-switch" aria-label="Show retellings as">
   <a href="?view=story{{ read_q }}"{% if view == "story" %} aria-current="page"{% endif %}>Story</a>
   <a href="?view=sessions{{ read_q }}"{% if view == "sessions" %} aria-current="page"{% endif %}>Sessions</a>
 </nav>
@@ -90,7 +91,7 @@
 {% if view == "story" %}
 <section class="story-section">
   {% if story | length > 1 %}
-  <nav class="read-picker" aria-label="Which read">
+  <nav class="tabs read-picker" aria-label="Which read">
     {% for sr in story %}<a href="?view=story&read={{ sr.read.id }}"{% if sr is sameas chosen %} aria-current="page"{% endif %}>{{ sr.label }}</a>{% endfor %}
   </nav>
   {% endif %}
@@ -127,5 +128,9 @@
     {% endfor %}
   </ul>
 </section>
+{% endif %}
+
+{% if summary.read and summary.read.status not in ("reading", "paused") %}
+<form method="post" action="/books/{{ book.id }}/start" class="again"><button class="btn btn-block">Read again</button></form>
 {% endif %}
 {% endblock %}

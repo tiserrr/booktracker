@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="BookTracker: three books on a shelf">
+  <rect width="512" height="512" fill="#F6F6F5"/>
+  <!-- three spines standing on the shelf -->
+  <rect x="132" y="154" width="76" height="224" rx="8" fill="#7A2E35"/>
+  <rect x="218" y="114" width="92" height="264" rx="8" fill="#23415F"/>
+  <rect x="320" y="178" width="60" height="200" rx="8" fill="#C9A25C"/>
+  <!-- bands -->
+  <path fill="#D9D1C0" d="M132 186h76v14h-76zM218 154h92v14h-92zM218 180h92v14h-92z"/>
+  <!-- the shelf board -->
+  <rect x="108" y="378" width="296" height="22" rx="6" fill="#B79A74"/>
+</svg>

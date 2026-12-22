@@ -172,10 +172,16 @@ def shelf(book: models.Book) -> Shelf:
     return "want" if r is None else r.status  # type: ignore[return-value]
 
 
-def search_books(db: Session, user: models.User, q: str, shelf_filter: str | None) -> list[models.Book]:
+def search_books(db: Session, user: models.User, q: str, shelf_filter: str | None,
+                 with_progress: bool = False) -> list[models.Book]:
+    """with_progress also loads the logged progress of every read (not the retellings), for read summaries."""
+    reads = selectinload(models.Book.reads)
+    if with_progress:
+        s = models.ReadingSession
+        reads = reads.selectinload(models.Read.sessions).load_only(s.read_id, s.date, s.progress_end, s.created_at)
     books = db.scalars(
         select(models.Book).where(models.Book.user_id == user.id)
-        .options(selectinload(models.Book.reads), selectinload(models.Book.series))
+        .options(reads, selectinload(models.Book.series))
         .order_by(models.Book.updated_at.desc())
     ).all()
     needle = q.strip().casefold()
