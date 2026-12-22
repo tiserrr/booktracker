@@ -1,4 +1,5 @@
 """Home and Stats pages."""
+import re
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, Request
@@ -43,8 +44,6 @@ def _hours(minutes: float) -> str:
 
 def _position(c: stats.CurrentRead) -> str | None:
     """Where the reader is, in the read's own unit."""
-    if c.last is None:
-        return None
     unit = c.read.progress_unit
     if unit == "percent":
         return f"{round(c.last)}% read"
@@ -55,11 +54,13 @@ def _position(c: stats.CurrentRead) -> str | None:
 
 
 def _reading_now(c: stats.CurrentRead, today: date) -> dict:
-    if c.eta:
+    begun = c.last is not None and round(c.last) > 0  # "Page 0" and "0% read" are no progress
+    if begun and c.eta:
         note = f"Done around {_day(c.eta, today)}"
     else:
         note = f"Started {_day(c.read.started_on, today)}" if c.read.started_on else None
-    return {"book": c.book, "fraction": c.fraction, "position": _position(c), "note": note}
+    return {"book": c.book, "note": note,
+            "fraction": c.fraction if begun else None, "position": _position(c) if begun else None}
 
 
 def _home_numbers(d: stats.StatsData, today: date) -> list[tuple[str, str]]:
@@ -91,10 +92,13 @@ def home(request: Request, user: models.User = Depends(current_user), db: Sessio
         caption = f"{of}{fmt_num(count)} book" + ("" if count == 1 else "s")
     first = today.replace(day=1)
     month = insights.day_books(d, first, (first + timedelta(days=31)).replace(day=1) - timedelta(days=1))
+    shelf_phone = pictures.shelf(books, goal, SHELF_PHONE)
+    # The link is named after its picture, plus where it goes.
+    shelf_link = re.search(r'aria-label="([^"]*)"', shelf_phone)[1] + ". Open finished books"
     return render(
         request, db, user, "home.html", "home",
-        year=today.year, shelf_caption=caption,
-        shelf_phone=pictures.shelf(books, goal, SHELF_PHONE), shelf_wide=pictures.shelf(books, goal, SHELF_WIDE),
+        year=today.year, shelf_caption=caption, shelf_link=shelf_link,
+        shelf_phone=shelf_phone, shelf_wide=pictures.shelf(books, goal, SHELF_WIDE),
         current=[_reading_now(c, today) for c in stats.current_reads(d, today)],
         month_name=f"{today:%B}", month=pictures.month_books(month, today),
         daily_numbers=any(day.read and day.pages and day.day <= today for day in month),

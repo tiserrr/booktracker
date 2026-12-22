@@ -8,8 +8,8 @@
     <h1>{{ year }}</h1>
     {% if shelf_caption %}<span class="muted">{{ shelf_caption }}</span>{% endif %}
   </header>
-  <a class="home-shelf phone" href="/library?shelf=finished">{{ shelf_phone | safe }}</a>
-  <a class="home-shelf wide" href="/library?shelf=finished">{{ shelf_wide | safe }}</a>
+  <a class="home-shelf phone" href="/library?shelf=finished" aria-label="{{ shelf_link }}">{{ shelf_phone | safe }}</a>
+  <a class="home-shelf wide" href="/library?shelf=finished" aria-label="{{ shelf_link }}">{{ shelf_wide | safe }}</a>
 </section>
 
 <div class="home-cols">

@@ -86,6 +86,8 @@ function showNewestBooks() {
   document.querySelectorAll(".home-shelf").forEach((s) => (s.scrollLeft = s.scrollWidth));
 }
 showNewestBooks();
+// The wide shelf can't be scrolled while hidden, so do it again when it appears.
+matchMedia("(min-width: 900px)").addEventListener("change", showNewestBooks);
 
 // Tab bar: light the tapped tab at once, start loading when the finger touches down,
 // and swap in only the new page's body (styles, fonts and scripts stay loaded).

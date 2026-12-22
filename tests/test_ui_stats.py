@@ -109,6 +109,53 @@ def test_home_current_book_units(auth_client, db, user, unit, totals, progress, 
     assert line in auth_client.get("/").text
 
 
+@pytest.mark.parametrize(("unit", "totals", "progress"), [
+    ("pages", {"total_pages": 412}, 0),
+    ("percent", {}, 0.4),
+    ("minutes", {"total_minutes": 540}, 0.4),
+])
+def test_home_progress_that_rounds_to_zero_is_no_progress(auth_client, db, user, monkeypatch, unit, totals,
+                                                          progress):
+    _at(monkeypatch, 2026, 12, 8, 18)
+    r = make_read(db, user, make_book(db, user, **totals), unit=unit, started_on=date(2026, 12, 1))
+    make_session(db, user, r, date(2026, 12, 2), progress=0)
+    make_session(db, user, r, date(2026, 12, 7), progress=progress)
+    db.commit()
+    html = auth_client.get("/").text
+    assert 'class="now-position"' not in html and 'class="progress"' not in html
+    assert "Started 1 December" in html and "Done around" not in html
+
+
+def test_home_several_current_books_and_years_on_dates(auth_client, db, user, monkeypatch):
+    _at(monkeypatch, 2026, 12, 22, 18)
+    make_read(db, user, make_book(db, user, title="Old one"), started_on=date(2025, 3, 3))
+    r = make_read(db, user, make_book(db, user, title="New one", total_pages=300), started_on=date(2026, 12, 20))
+    make_session(db, user, r, date(2026, 12, 20), progress=50)
+    make_session(db, user, r, date(2026, 12, 22), progress=90)
+    db.commit()
+    html = auth_client.get("/").text
+    assert html.count('class="now"') == 2 and html.index("New one") < html.index("Old one")
+    assert "Started 3 March 2025" in html  # long ago: the year is said
+    assert "Done around 2 January<" in html  # just after New Year: it needs none
+
+
+def test_home_shelf_link_says_where_it_goes(auth_client, db, user, monkeypatch):
+    _at(monkeypatch, 2026, 12, 8, 18)
+    preferences.get_prefs(db, user).yearly_goals = {"2026": 30}
+    make_read(db, user, make_book(db, user), status="finished", finished_on=date(2026, 3, 1))
+    db.commit()
+    html = auth_client.get("/").text
+    assert html.count('aria-label="1 book finished, 29 to go. Open finished books"') == 2
+
+
+def test_home_overfull_shelf_in_both_widths(auth_client, db, user, monkeypatch):
+    _at(monkeypatch, 2026, 12, 8, 18)
+    for _ in range(220):  # more than fit at 5 px even across a computer screen
+        make_read(db, user, make_book(db, user), status="finished", finished_on=date(2026, 3, 1))
+    db.commit()
+    assert auth_client.get("/").text.count('class="shelf overfull"') == 2
+
+
 def test_home_empty_account(auth_client, monkeypatch):
     _at(monkeypatch, 2026, 1, 1, 12)
     r = auth_client.get("/")
