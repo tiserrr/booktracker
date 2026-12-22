@@ -69,6 +69,8 @@ in one merge.
 - **Pages per day** use the existing conversion. A day logged without pages, or that can't be converted, gets the
   lightest colour and no number.
 - **Imported books have no daily logs.** They never colour a day book.
+- **Days filled in when a book is added midway** are an even spread, not real daily numbers. They get the lightest colour
+  and no number, and still count towards days in a row, as now.
 - **Lying book:** used in piles; thickness follows the page count.
 - **Drawn cover:** a book without a cover image gets its spine colour, its title and a simple shape.
 - Each picture has a text description for screen readers.
