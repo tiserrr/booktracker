@@ -81,6 +81,12 @@ function startClocks() {
 }
 startClocks();
 
+// A shelf too long for the screen starts at its newest books.
+function showNewestBooks() {
+  document.querySelectorAll(".home-shelf").forEach((s) => (s.scrollLeft = s.scrollWidth));
+}
+showNewestBooks();
+
 // Tab bar: light the tapped tab at once, start loading when the finger touches down,
 // and swap in only the new page's body (styles, fonts and scripts stay loaded).
 // Anything unexpected (logged out, an error, a page without the tab bar) falls back to a normal load.
@@ -109,6 +115,7 @@ startClocks();
     document.body.replaceChildren(...doc.body.childNodes);
     if (window.htmx) window.htmx.process(document.body);
     startClocks();
+    showNewestBooks();
     window.scrollTo(0, 0);
     return true;
   };

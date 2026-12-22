@@ -3,7 +3,6 @@ from datetime import UTC, date, datetime
 import pytest
 
 from app.domain import preferences
-from app.ui.routes import greeting
 from tests.factories import make_book, make_read, make_session
 
 
@@ -14,33 +13,108 @@ def test_home_and_stats_render_for_empty_user(auth_client):
         low = r.text.lower()
         assert "nan" not in low.replace("non-fiction", "") and ">none<" not in low and "none " not in low
         assert "0 pages/hour" not in r.text and "0 pages an hour" not in r.text
-    assert "Start a streak today." in auth_client.get("/").text
     assert "Finish a book to see it here." in auth_client.get("/stats").text
 
 
-@pytest.mark.parametrize(("hour", "word"), [(4, "Evening"), (5, "Morning"), (11, "Morning"), (12, "Afternoon"),
-                                            (17, "Afternoon"), (18, "Evening"), (23, "Evening")])
-def test_greeting_by_local_hour(hour, word):
-    assert greeting(datetime(2026, 12, 8, hour, 30)) == word
+def _at(monkeypatch, *when):
+    monkeypatch.setattr(preferences, "_now", lambda: datetime(*when, tzinfo=UTC))
 
 
-def test_home_greeting_uses_user_timezone(auth_client, monkeypatch):
-    # 05:30 UTC is 06:30 in Warsaw → morning
-    monkeypatch.setattr(preferences, "_now", lambda: datetime(2026, 12, 8, 5, 30, tzinfo=UTC))
-    assert "Morning, Vitalii" in auth_client.get("/").text
-
-
-def test_home_shows_streak_goal_and_current(auth_client, db, user, monkeypatch):
-    monkeypatch.setattr(preferences, "_now", lambda: datetime(2026, 12, 8, 18, 0, tzinfo=UTC))
+def test_home_shelf_and_goal(auth_client, db, user, monkeypatch):
+    _at(monkeypatch, 2026, 12, 8, 18)
     preferences.get_prefs(db, user).yearly_goals = {"2026": 30}
-    b = make_book(db, user, title="Dune", total_pages=412)
-    r = make_read(db, user, b, started_on=date(2026, 12, 1))
-    for d in (6, 7, 8):
-        make_session(db, user, r, date(2026, 12, d), progress=d * 20)
+    make_read(db, user, make_book(db, user, title="Dune", total_pages=412), status="finished",
+              finished_on=date(2026, 3, 1))
     db.commit()
     html = auth_client.get("/").text
-    assert "Day 3 of your reading streak." in html
-    assert "of 30 books" in html and "Dune" in html and 'class="ring-arc"' in html
+    assert ">2026</h1>" in html and ">1 of 30 books<" in html and "29 to go" in html
+    assert 'href="/library?shelf=finished"' in html and 'class="shelf"' in html
+
+    preferences.get_prefs(db, user).yearly_goals = {}
+    db.commit()
+    html = auth_client.get("/").text
+    assert ">1 book<" in html and "to go" not in html
+
+
+def test_home_shelf_before_the_first_finished_book(auth_client, db, user, monkeypatch):
+    _at(monkeypatch, 2026, 1, 1, 12)
+    assert "0 book" not in auth_client.get("/").text
+    preferences.get_prefs(db, user).yearly_goals = {"2026": 24}
+    db.commit()
+    html = auth_client.get("/").text
+    assert ">0 of 24 books<" in html and "24 to go" in html
+
+
+def test_home_numbers_only_when_real(auth_client, db, user, monkeypatch):
+    _at(monkeypatch, 2026, 12, 8, 18)
+    captions = ("this year", "in a row", "a day")
+
+    def numbers():
+        html = auth_client.get("/").text
+        return [c for c in captions if c in html], html
+
+    found, html = numbers()
+    assert found == [] and "home-month full" in html
+
+    r = make_read(db, user, make_book(db, user, total_pages=400), started_on=date(2026, 12, 1))
+    make_session(db, user, r, date(2026, 12, 8), progress=3)
+    db.commit()
+    found, html = numbers()
+    assert found == ["this year", "a day"] and "home-month full" not in html
+    assert "<b>3</b>" in html and "<b>3.0</b>" in html and "pages each day" in html
+
+    make_session(db, user, r, date(2026, 12, 7), progress=2)
+    db.commit()
+    found, html = numbers()
+    assert found == list(captions) and "<b>2</b>" in html
+
+
+def test_home_pages_a_day_under_one_is_not_zero(auth_client, db, user, monkeypatch):
+    _at(monkeypatch, 2026, 12, 10, 18)
+    r = make_read(db, user, make_book(db, user, total_pages=400), started_on=date(2026, 12, 1))
+    make_session(db, user, r, date(2026, 12, 1), progress=3)
+    db.commit()
+    assert "<b>0.3</b>" in auth_client.get("/").text
+
+
+def test_home_current_book(auth_client, db, user, monkeypatch):
+    _at(monkeypatch, 2026, 12, 8, 18)
+    html = auth_client.get("/").text
+    assert 'href="/library?shelf=want"' in html
+
+    b = make_book(db, user, title="Dune", total_pages=412)
+    r = make_read(db, user, b, started_on=date(2026, 12, 1))
+    db.commit()
+    html = auth_client.get("/").text
+    assert "Started 1 December" in html and 'class="progress"' not in html and "Page " not in html
+    assert 'class="drawn-cover"' in html and 'href="/library?shelf=want"' not in html
+
+    make_session(db, user, r, date(2026, 12, 2), progress=60)
+    make_session(db, user, r, date(2026, 12, 7), progress=160)
+    db.commit()
+    html = auth_client.get("/").text
+    assert "Page 160 of 412" in html and "Done around 21 December" in html and 'class="progress"' in html
+
+
+@pytest.mark.parametrize(("unit", "totals", "progress", "line"), [
+    ("pages", {}, 160, "Page 160<"),
+    ("percent", {}, 45, "45% read"),
+    ("minutes", {"total_minutes": 540}, 130, "2h 10m of 9h<"),
+    ("minutes", {}, 45, ">45m<"),
+])
+def test_home_current_book_units(auth_client, db, user, unit, totals, progress, line):
+    r = make_read(db, user, make_book(db, user, **totals), unit=unit)
+    make_session(db, user, r, date(2026, 12, 2), progress=progress)
+    db.commit()
+    assert line in auth_client.get("/").text
+
+
+def test_home_empty_account(auth_client, monkeypatch):
+    _at(monkeypatch, 2026, 1, 1, 12)
+    r = auth_client.get("/")
+    assert r.status_code == 200
+    assert 'class="month-books"' in r.text and 'class="shelf"' in r.text
+    assert "nan" not in r.text.lower() and "pages each day" not in r.text
 
 
 def test_stats_hides_time_section_when_off(auth_client):

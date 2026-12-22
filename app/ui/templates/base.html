@@ -18,7 +18,7 @@
 </head>
 <body{% block body_attrs %}{% endblock %}>
 {% block body %}
-<main class="page" id="main">
+<main class="page{% block page_class %}{% endblock %}" id="main">
 {% block content %}{% endblock %}
 </main>
 {% if user %}{% include "_tabbar.html" %}{% endif %}

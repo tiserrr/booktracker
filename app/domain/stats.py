@@ -12,7 +12,14 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.domain.preferences import get_prefs
-from app.domain.progress import ordered, pace_and_eta, progress_fraction, session_deltas, to_pages
+from app.domain.progress import (
+    last_progress,
+    ordered,
+    pace_and_eta,
+    progress_fraction,
+    session_deltas,
+    to_pages,
+)
 
 SPEED_MIN, SPEED_MAX, SPEED_MIN_ENTRIES = 5, 150, 3
 
@@ -232,6 +239,7 @@ class CurrentRead:
     fraction: float | None
     pace: float | None
     eta: date | None
+    last: float | None = None  # where the reader is, in the read's unit
 
 
 def current_reads(d: StatsData, today: date) -> list[CurrentRead]:
@@ -241,7 +249,8 @@ def current_reads(d: StatsData, today: date) -> list[CurrentRead]:
             continue
         book, sessions = d.book(r), d.sessions.get(r.id, [])
         pace, eta = pace_and_eta(r, sessions, book, today)
-        out.append(CurrentRead(book, r, progress_fraction(r, sessions, book), pace, eta))
+        out.append(CurrentRead(book, r, progress_fraction(r, sessions, book), pace, eta,
+                               last_progress(sessions)))
     return sorted(out, key=lambda c: (c.read.started_on or date.min, c.read.id), reverse=True)
 
 

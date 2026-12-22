@@ -140,6 +140,9 @@ textarea { min-height: 8em; resize: vertical; font-family: var(--serif); font-si
 .tabbar .centre a span { display: flex; align-items: center; justify-content: center; width: 100%; height: 46px; border-radius: 23px;
   background: var(--ink); color: var(--raised); font-size: .95rem; font-weight: 600; }
 .tabbar .centre a[aria-current="page"] span { box-shadow: 0 0 0 3px var(--day-1); }
+/* The ring goes round the dark button, on the white bar, where it can be seen. */
+.tabbar .centre a:focus-visible { outline: none; }
+.tabbar .centre a:focus-visible span { outline: 2px solid var(--accent); outline-offset: 4px; }
 
 /* ---- Login ---- */
 .login { min-height: 100dvh; display: grid; place-items: center; padding: 24px 20px calc(24px + var(--safe-b)); }
@@ -170,16 +173,13 @@ legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: 6px;
 .progress-lg { margin: 10px 0 8px; }
 
 /* Covers, and the drawn one when there is no image. */
-.cover { flex: none; border-radius: 2px 4px 4px 2px; object-fit: cover; background: var(--field); box-shadow: 0 5px 11px rgba(0, 0, 0, .2); }
+.cover { flex: none; overflow: hidden; border-radius: 2px 4px 4px 2px; object-fit: cover; background: var(--field); box-shadow: 0 5px 11px rgba(0, 0, 0, .2); }
 .cover-sm { width: 48px; height: 72px; }
 .cover-lg { width: 104px; height: 156px; }
-.spine { position: relative; display: flex; align-items: flex-end; padding: 6px; overflow: hidden; }
+.spine { position: relative; }
 .spine::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 6px; background: linear-gradient(90deg, rgba(0, 0, 0, .28), rgba(255, 255, 255, .14) 70%, transparent); }
 .spine-fiction { background: #2F4560; }
 .spine-nonfiction { background: #35564A; }
-.spine span { font: 600 .55rem/1.15 var(--serif); color: var(--raised); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
-.cover-lg.spine { padding: 12px 10px 12px 14px; }
-.cover-lg.spine span { font-size: .95rem; -webkit-line-clamp: 6; }
 .cover-preview:empty { display: none; }
 
 /* ---- Library ---- */
@@ -333,18 +333,50 @@ legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: 6px;
 .chart .bar-group:hover path, .chart .rating-bar:hover path { filter: brightness(1.15); }
 .chart .day:hover { stroke: var(--ink); stroke-width: 1; }
 .goal-ring { max-width: 168px; margin: 0 auto; }
-.center { text-align: center; }
 
-/* ---- Home ---- */
-.home-head { text-align: left; }
-.home-goal { margin: 4px 0 18px; }
-.key-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 22px; }
-.key-numbers div { text-align: center; }
-.key-numbers dd { margin: 0; font: 600 1.4rem/1.2 var(--sans); color: var(--ink); font-variant-numeric: tabular-nums; }
-.key-numbers dt { font-size: .75rem; color: var(--muted); }
-.key-numbers div { display: flex; flex-direction: column-reverse; }
-.home-chart { margin-bottom: 26px; }
-.home-current h2 { margin-bottom: 4px; }
+/* ---- Home: the year on a shelf, the book and the month ---- */
+.home { max-width: 430px; }
+.home h2 { margin: 0; }
+.home-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.home-head h1 { margin: 0; line-height: 34px; }
+.home-head .muted { font-size: .9rem; }
+.home-shelf { display: block; margin-top: 10px; overflow-x: auto; scrollbar-width: none; color: inherit; }
+.home-shelf::-webkit-scrollbar { display: none; }
+.home-shelf:focus-visible { outline-offset: 2px; }
+.home-shelf .shelf:not(.overfull) { width: 100%; }
+.home-shelf.wide { display: none; }
+
+.home-now { margin-top: 26px; }
+/* Room around the covers for their shadow; the next book peeks in from the side. */
+.now-list { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+  margin: 0 -22px -10px; padding: 12px 22px 28px; scroll-padding: 0 22px; }
+.now-list::-webkit-scrollbar { display: none; }
+.now { display: flex; gap: 16px; align-items: center; flex: none; width: 100%; scroll-snap-align: start;
+  color: inherit; text-decoration: none; }
+.now:not(:only-child) { width: calc(100% - 40px); }
+.now .cover { width: 88px; height: 132px; box-shadow: 0 10px 20px rgba(0, 0, 0, .24); }
+.now-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.now-title { font: 600 21px/1.15 var(--serif); overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.now-author { font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.now .progress { margin: 10px 0 6px; }
+.now-position { font-weight: 600; }
+.now-note { font-size: .9rem; }
+.now-author + .now-note, .now-title + .now-note { margin-top: 8px; }
+.now-empty { margin: 6px 0 0; }
+
+.home-month { margin-top: 8px; }
+.home-month .home-head { margin-bottom: 12px; }
+.month-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+/* Shrunk on a small phone, Chrome would otherwise shave the outline off the last row. */
+.month-row > svg { min-width: 0; overflow: visible; }
+.home-month.full .month-books { width: 100%; max-width: 346px !important; margin: 0 auto; }
+.month-side { list-style: none; margin: 0; padding: 0 0 9px; min-width: 66px; flex: none; align-self: stretch;
+  display: flex; flex-direction: column; gap: 24px; }
+.month-side:has(li:nth-child(3)) { justify-content: space-between; gap: 0; }
+.month-side b { display: block; font-size: 21px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15;
+  font-variant-numeric: tabular-nums; }
+.month-side span { display: block; font-size: 12.5px; line-height: 1.25; white-space: pre-line; }
 
 /* ---- Stats ---- */
 .year-tabs { margin: 14px 0 0; }
@@ -408,6 +440,18 @@ ol.mini-list.top { counter-reset: top; margin-top: 10px; }
   h1 { font-size: 2rem; }
   .page { padding-top: 48px; }
   .tabbar { bottom: 18px; }
+}
+
+/* Home on a computer: the shelf across the top, the book and the month side by side. */
+@media (min-width: 900px) {
+  .home { max-width: 1080px; }
+  .home-shelf.phone { display: none; }
+  .home-shelf.wide { display: block; scrollbar-width: thin; }
+  .home-cols { display: grid; grid-template-columns: minmax(0, 1fr) 346px; gap: 64px; align-items: start; margin-top: 36px; }
+  .home-now, .home-month { margin-top: 0; }
+  /* A mouse can't swipe: several books go one under another. */
+  .now-list { flex-direction: column; overflow: visible; gap: 24px; }
+  .now:not(:only-child) { width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
