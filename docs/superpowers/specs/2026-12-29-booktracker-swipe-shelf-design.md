@@ -11,12 +11,14 @@ This replaces the shelf and month parts of "Home" in the 2026-12-22 redesign spe
 3. Thin shelf that opens a full bookcase: both views, but names are always a tap away.
 
 ## Shelf
-- A book's width is proportional to its pages: one scale for the whole shelf, at least 0.1 px a page. The name never
-  changes the width. Only the thinnest books (under 150 pages) share a minimum of 15 px, so a name fits.
+- A longer book is thicker, but gently: the width follows the square root of the pages (1.4 px times the root), so four
+  times the pages is twice the width. The strictly proportional first version (0.1 px a page) turned long books into
+  boxes. Widths stay between 15 px, so a name fits, and 42 px. The name never changes the width.
+- A book is always at least 2.5 times as tall as it is wide.
 - A book without a page count counts as 300 pages, as before.
-- If the year fits, the shelf fills its goal share as before (the average book at most 60 px wide). If it doesn't, it
-  scrolls sideways and opens at the newest books.
-- Every book shows its name: one line, or two where the book is wide enough. A long name may make a book taller.
+- If the year fits, books may grow by up to a fifth to fill the shelf's goal share; otherwise part of the board stays
+  empty. If it doesn't fit, it scrolls sideways and opens at the newest books.
+- Every book shows its name: one line, or two where the book is wide enough. A long name may make a book taller, up to 140 px.
   Names are never smaller than 8.5 px; what still doesn't fit ends in "…".
 - "6 to go" follows the newest book; on a scrolling shelf that gap is 62 px. Tapping still opens Library, Finished.
 - The same rules apply on a computer.
