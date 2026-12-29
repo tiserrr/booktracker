@@ -18,6 +18,7 @@ from app.domain.stats import (
     _finished,
     _in,
     _timed_entries,
+    month_pages_per_day_avg,
     pages_per_day_avg,
     retelling_stats,
     streak,
@@ -182,6 +183,12 @@ def pages_a_day(d: StatsData, year: int | None, today: date) -> float | None:
     if year is None or pages_read(d, year) is None:
         return None
     return pages_per_day_avg(d, year, today)
+
+
+def pages_a_day_this_month(d: StatsData, today: date) -> float | None:
+    """This month's average, for a month with pages."""
+    pages = sum(p for day, p, _, _ in _daily_pages(d) if today.replace(day=1) <= day <= today)
+    return month_pages_per_day_avg(d, today) if round(pages) >= MIN_PAGES else None
 
 
 def stack_metres(d: StatsData) -> float | None:

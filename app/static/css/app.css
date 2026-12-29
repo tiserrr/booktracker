@@ -379,7 +379,9 @@ legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: 6px;
 .now-empty { margin: 6px 0 0; }
 
 .home-month { margin-top: 8px; }
-.home-month .home-head { margin-bottom: 12px; }
+.month-head { margin-bottom: 12px; }
+.month-head p { margin: 2px 0 0; font-size: .9rem; }
+.month-head b { color: var(--ink); font-weight: 600; }
 .month-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 /* Shrunk on a small phone, Chrome would otherwise shave the outline off the last row. */
 .month-row > svg { min-width: 0; overflow: visible; }
