@@ -81,10 +81,10 @@ def test_only_palette_greys():
 
 
 def test_shelf_gap():
-    svg = pic.shelf(books(6), 9)
+    svg = pic.shelf(books(8), 11)
     assert "3 to go" in drawn_text(svg)
-    assert 'aria-label="6 books finished, 3 to go"' in svg
-    assert sum(spine_widths(svg)) == pytest.approx(346 * 6 / 9, abs=.5) and size(svg)[0] == 346
+    assert 'aria-label="8 books finished, 3 to go"' in svg
+    assert sum(spine_widths(svg)) <= 346 * 8 / 11 and size(svg)[0] == 346
     for n, goal in [(24, 24), (26, 24), (18, None)]:
         assert "to go" not in pic.shelf(books(n), goal)
     assert "24 to go" in drawn_text(pic.shelf([], 24))
@@ -99,7 +99,7 @@ def test_scrolling_shelf_keeps_a_gap_wide_enough_for_its_words():
 
 def test_far_goal_does_not_squeeze_the_books():
     svg = pic.shelf(books(10), 100)
-    assert spine_widths(svg) == [30] * 10 and size(svg)[0] == 346
+    assert spine_widths(svg) == spine_widths(pic.shelf(books(10), 10**6)) == [24.25] * 10 and size(svg)[0] == 346
 
 
 def test_shelf_without_books_or_goal_is_just_the_board():
@@ -107,24 +107,38 @@ def test_shelf_without_books_or_goal_is_just_the_board():
     assert not spine_widths(svg) and not drawn_text(svg) and "to go" not in svg
 
 
-def test_shelf_fills_its_width_without_a_goal_or_past_it():
+def test_nearly_full_shelf_is_filled():
     for goal in (None, 8):
-        svg = pic.shelf([book(i, 200 + i * 10) for i in range(1, 11)], goal)
+        svg = pic.shelf([book(i, 200 + i * 10) for i in range(1, 15)], goal)
         assert sum(spine_widths(svg)) == pytest.approx(346, abs=.5)
         assert size(svg)[0] == 346 and "overfull" not in svg
 
 
+def test_few_books_leave_the_board_partly_empty():
+    for width in (346, 1036):
+        svg = pic.shelf(books(3), None, width)
+        assert max(spine_widths(svg)) < 30 and size(svg)[0] == width
+
+
 def test_shelf_many_books():
     svg = pic.shelf(books(80), 24)
-    assert spine_widths(svg) == [30] * 80
-    assert size(svg)[0] == 80 * 30 and 'class="shelf overfull"' in svg
+    assert spine_widths(svg) == [24.25] * 80
+    assert size(svg)[0] == pytest.approx(80 * 24.25, abs=.5) and 'class="shelf overfull"' in svg
     assert "max-width" not in svg  # natural size, the page scrolls it
 
 
-@pytest.mark.parametrize("pages", [[200, 400, 800], [200, 300, 400, 800] * 2, [200, 400, 800, 3000] * 8])
-def test_width_is_proportional_to_pages(pages):  # with room to spare, filling the shelf, scrolling
-    widths = spine_widths(pic.shelf([book(i, p) for i, p in enumerate(pages, 1)], None))
-    assert [w / widths[0] for w in widths] == pytest.approx([p / 200 for p in pages], abs=.01)
+@pytest.mark.parametrize("copies", [1, 4, 8])  # with room to spare, nearly full, scrolling
+def test_longer_books_are_gently_thicker(copies):
+    widths = spine_widths(pic.shelf([book(i, p) for i, p in enumerate([150, 300, 600] * copies, 1)], None))
+    assert [w / widths[0] for w in widths[:3]] == pytest.approx([1, 2 ** .5, 2], abs=.01)
+
+
+@pytest.mark.parametrize("copies", [1, 40])
+def test_even_the_longest_book_looks_like_a_book(copies):
+    svg = pic.shelf([book(i, p) for i, p in enumerate([900, 1300, 5000] * copies, 1)], None)
+    heights = [float(h) for h in re.findall(r'class="spine-book"[^>]* height="([\d.]+)"', svg)]
+    assert max(spine_widths(svg)) == 42
+    assert all(h >= w * 2.5 - .1 for w, h in zip(spine_widths(svg), heights, strict=True))
 
 
 def test_name_never_changes_the_width():
@@ -134,7 +148,7 @@ def test_name_never_changes_the_width():
 
 def test_thinnest_books_keep_room_for_a_name():
     svg = pic.shelf([book(i, p, "Emma") for i, p in enumerate([1, 90, 140, 500] * 10)], None)
-    assert spine_widths(svg)[:4] == [15, 15, 15, 50]
+    assert spine_widths(svg)[:4] == [15, 15, 16.57, 31.3]
     assert drawn_text(svg) == ["Emma"] * 40
 
 
@@ -144,7 +158,7 @@ def type_sizes(svg):
 
 def test_every_book_shows_its_name():
     svg = pic.shelf([book(i, 300, "The Hound of the Baskervilles") for i in range(50)], None)
-    assert drawn_text(svg) == ["The Hound of", "the Baskervilles"] * 50
+    assert "The Hound of the Baskervilles" in " ".join(drawn_text(svg)) and "…" not in svg
     assert min(type_sizes(svg)) >= 8.5
 
 
@@ -154,7 +168,7 @@ def test_long_name_makes_a_book_taller_before_it_is_cut():
         return [float(h) for h in re.findall(r'class="spine-book"[^>]* height="([\d.]+)"', svg)], svg
     normal, plain = heights("Emma")
     tall, svg = heights("Twenty Thousand Leagues Under the Seas")
-    assert min(tall) > min(normal) and max(tall) <= 126 and "…" not in svg
+    assert min(tall) > min(normal) and max(tall) <= 140 and "…" not in svg
     assert size(svg)[1] > size(plain)[1]  # nothing is clipped at the top
 
 
@@ -163,11 +177,7 @@ def test_long_name_makes_a_book_taller_before_it_is_cut():
 def test_names_stay_inside_their_books(title, pages):
     svg = pic.shelf([book(i, pages, title) for i in range(1, 60)], None)
     for text, type_size in zip(drawn_text(svg), type_sizes(svg), strict=True):
-        assert type_size >= 8.5 and pic._text_width(text, type_size) <= 126 - 12 + .1
-
-
-def test_few_books_do_not_become_walls():
-    assert max(spine_widths(pic.shelf(books(2), None, width=1036))) <= 60
+        assert type_size >= 8.5 and pic._text_width(text, type_size) <= 140 - 12 + .1
 
 
 def test_thicker_book_is_wider():

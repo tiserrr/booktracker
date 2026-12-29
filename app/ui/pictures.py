@@ -23,9 +23,9 @@ SERIF = "font-family=\"'Source Serif 4', Georgia, serif\" font-weight=\"600\""
 
 WIDTH = 346  # the content width of a 390 px phone
 UNKNOWN_PAGES = 300
-PAGE_WIDTH = .1  # px a page on a full shelf, which then scrolls
-SPINE_MIN, SPINE_MAX = 15, 60  # the thinnest book, still with room for its name; the average one at most
-SPINE_TALLEST, SPINE_ENDS, TYPE_MIN = 126, 12, 8.5
+SPINE_CURVE, SPINE_STRETCH = 1.4, 1.2  # px for the square root of the pages; at most this much wider to fill a shelf
+SPINE_MIN, SPINE_MAX = 15, 42  # the thinnest book still has room for its name, the thickest still looks like a book
+SPINE_TALLEST, SPINE_ENDS, TYPE_MIN = 140, 12, 8.5
 GAP_SCROLLED = 62  # "6 to go" lying flat
 
 
@@ -154,20 +154,10 @@ def _day_book(x: float, y: float, w: float, h: float, level: int) -> str:
 # ---- the year's shelf ----------------------------------------------------------------
 
 def _spine_widths(pages: list[int], room: float) -> list[float]:
-    """In proportion to the pages, filling the room; never under PAGE_WIDTH a page, even if that overflows it."""
-    def widths(k: float) -> list[float]:
-        return [max(float(SPINE_MIN), p * k) for p in pages]
-
-    if not pages or sum(widths(PAGE_WIDTH)) >= room:
-        return widths(PAGE_WIDTH)
-    # With few books the average one stops at SPINE_MAX and the board stays partly empty.
-    low, high = PAGE_WIDTH, max(PAGE_WIDTH, SPINE_MAX * len(pages) / sum(pages))
-    if sum(widths(high)) <= room:
-        return widths(high)
-    for _ in range(50):
-        k = (low + high) / 2
-        low, high = (k, high) if sum(widths(k)) <= room else (low, k)
-    return widths(low)
+    """Longer books are thicker, but gently: four times the pages is twice the width. They may overflow the room."""
+    widths = [max(float(SPINE_MIN), SPINE_CURVE * math.sqrt(p)) for p in pages]
+    stretch = max(1.0, min(SPINE_STRETCH, room / sum(widths))) if widths else 1.0
+    return [min(float(SPINE_MAX), w * stretch) for w in widths]
 
 
 def _spine_title(title: str, w: float, h: float) -> tuple[list[str], float, float]:
@@ -211,7 +201,7 @@ def shelf(books: list[models.Book], goal: int | None, width: int = WIDTH) -> str
     to_go = max(0, goal - n) if goal else 0
     room = min(width * n / goal, width - gap_min) if to_go else width
     widths = _spine_widths([_pages(b) for b in books], room)
-    names = [_spine_title(b.title, w, 84 + (b.id * 37) % 27) for b, w in zip(books, widths, strict=True)]
+    names = [_spine_title(b.title, w, max(84 + (b.id * 37) % 27, w * 2.5)) for b, w in zip(books, widths, strict=True)]
     base = max([112, *(h + 2 for _, _, h in names)])
     used = sum(widths)
     if to_go and used + gap_min > width:
