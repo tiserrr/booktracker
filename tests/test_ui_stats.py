@@ -50,7 +50,7 @@ def test_home_shelf_before_the_first_finished_book(auth_client, db, user, monkey
 
 def test_home_numbers_only_when_real(auth_client, db, user, monkeypatch):
     _at(monkeypatch, 2026, 12, 8, 18)
-    captions = ("this year", "in a row", "a day")
+    captions = ("pages\nin 2026", "in a row", "pages a day\nin 2026")
 
     def numbers():
         html = auth_client.get("/").text
@@ -63,15 +63,26 @@ def test_home_numbers_only_when_real(auth_client, db, user, monkeypatch):
     make_session(db, user, r, date(2026, 12, 8), progress=3)
     db.commit()
     found, html = numbers()
-    assert found == ["this year", "a day"] and "home-month full" not in html
-    for caption in ("pages\nthis year", "pages\na day"):
+    assert found == ["pages\nin 2026", "pages a day\nin 2026"] and "home-month full" not in html
+    for caption in ("pages\nin 2026", "pages a day\nin 2026"):
         assert f'<b>3</b> <span class="muted">{caption}</span>' in html
-    assert "pages each day" in html
+    assert "pages each day, <b>3</b> on average" in html
 
     make_session(db, user, r, date(2026, 12, 7), progress=2)
     db.commit()
     found, html = numbers()
     assert found == list(captions) and "<b>2</b>" in html
+
+
+def test_home_month_average_apart_from_the_year(auth_client, db, user, monkeypatch):
+    _at(monkeypatch, 2026, 12, 10, 18)
+    r = make_read(db, user, make_book(db, user, total_pages=900), started_on=date(2026, 11, 1))
+    make_session(db, user, r, date(2026, 11, 1), progress=300)
+    make_session(db, user, r, date(2026, 12, 4), progress=350)
+    db.commit()
+    html = auth_client.get("/").text
+    assert "pages each day, <b>5</b> on average" in html  # 50 pages in 10 days
+    assert '<b>8.8</b> <span class="muted">pages a day\nin 2026</span>' in html  # 350 pages in 40 days
 
 
 def test_home_pages_a_day_under_one_is_not_zero(auth_client, db, user, monkeypatch):
@@ -155,7 +166,7 @@ def test_home_shelf_link_says_where_it_goes(auth_client, db, user, monkeypatch):
 
 def test_home_overfull_shelf_in_both_widths(auth_client, db, user, monkeypatch):
     _at(monkeypatch, 2026, 12, 8, 18)
-    for _ in range(220):  # more than fit at 5 px even across a computer screen
+    for _ in range(50):  # more than fit even across a computer screen
         make_read(db, user, make_book(db, user), status="finished", finished_on=date(2026, 3, 1))
     db.commit()
     assert auth_client.get("/").text.count('class="shelf overfull"') == 2

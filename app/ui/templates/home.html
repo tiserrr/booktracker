@@ -36,9 +36,9 @@
   </section>
 
   <section class="home-month{% if not numbers %} full{% endif %}">
-    <header class="home-head">
+    <header class="month-head">
       <h2>{{ month_name }}</h2>
-      {% if daily_numbers %}<span class="muted">pages each day</span>{% endif %}
+      {% if daily_numbers %}<p class="muted">pages each day{% if month_average %}, <b>{{ month_average }}</b> on average{% endif %}</p>{% endif %}
     </header>
     <div class="month-row">
       {{ month | safe }}

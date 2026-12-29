@@ -185,6 +185,17 @@ def pages_per_day_avg(d: StatsData, year: int, today: date) -> float | None:
     return total / ((end - first).days + 1)
 
 
+def month_pages_per_day_avg(d: StatsData, today: date) -> float | None:
+    """The same for this month: from the 1st, or from the year's first reading day if that is later."""
+    days_read = [(day, p) for day, p, _, _ in _daily_pages(d) if day.year == today.year and day <= today]
+    start = today.replace(day=1)
+    total = sum(p for day, p in days_read if day >= start)
+    if not total:
+        return None
+    start = max(start, min(day for day, _ in days_read))
+    return total / ((today - start).days + 1)
+
+
 # --- 3. goal ------------------------------------------------------------------
 
 @dataclass

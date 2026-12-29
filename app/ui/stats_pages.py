@@ -68,13 +68,13 @@ def _home_numbers(d: stats.StatsData, today: date) -> list[tuple[str, str]]:
     out = []
     pages = insights.pages_read(d, today.year)
     if pages is not None:
-        out.append((fmt_num(pages), "pages\nthis year"))
+        out.append((fmt_num(pages), f"pages\nin {today.year}"))
     streak = insights.days_in_row(d, today)
     if streak is not None:
         out.append((fmt_num(streak), "days\nin a row"))
     pace = insights.pages_a_day(d, today.year, today)
     if pace is not None:
-        out.append((fmt_short(pace), "pages\na day"))
+        out.append((fmt_short(pace), f"pages a day\nin {today.year}"))
     return out
 
 
@@ -91,6 +91,7 @@ def home(request: Request, user: models.User = Depends(current_user), db: Sessio
         caption = f"{of}{fmt_num(count)} book" + ("" if count == 1 else "s")
     first = today.replace(day=1)
     month = insights.day_books(d, first, (first + timedelta(days=31)).replace(day=1) - timedelta(days=1))
+    average = insights.pages_a_day_this_month(d, today)
     shelf_phone = pictures.shelf(books, goal, SHELF_PHONE)
     # The link is named after its picture, plus where it goes.
     shelf_link = re.search(r'aria-label="([^"]*)"', shelf_phone)[1] + ". Open finished books"
@@ -101,6 +102,7 @@ def home(request: Request, user: models.User = Depends(current_user), db: Sessio
         current=[_reading_now(c, today) for c in stats.current_reads(d, today)],
         month_name=f"{today:%B}", month=pictures.month_books(month, today),
         daily_numbers=any(day.read and day.pages and day.day <= today for day in month),
+        month_average=None if average is None else fmt_short(average),
         numbers=_home_numbers(d, today),
     )
 

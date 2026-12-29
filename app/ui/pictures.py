@@ -23,7 +23,10 @@ SERIF = "font-family=\"'Source Serif 4', Georgia, serif\" font-weight=\"600\""
 
 WIDTH = 346  # the content width of a 390 px phone
 UNKNOWN_PAGES = 300
-SPINE_MIN, SPINE_BASE, SPINE_MAX, TITLE_MIN = 5, 7, 60, 11
+PAGE_WIDTH = .1  # px a page on a full shelf, which then scrolls
+SPINE_MIN, SPINE_MAX = 15, 60  # the thinnest book, still with room for its name; the average one at most
+SPINE_TALLEST, SPINE_ENDS, TYPE_MIN = 126, 12, 8.5
+GAP_SCROLLED = 62  # "6 to go" lying flat
 
 
 # ---- shared pieces -------------------------------------------------------------------
@@ -151,17 +154,14 @@ def _day_book(x: float, y: float, w: float, h: float, level: int) -> str:
 # ---- the year's shelf ----------------------------------------------------------------
 
 def _spine_widths(pages: list[int], room: float) -> list[float]:
-    """7 px plus a share for the pages, filling the room; tighter shelves start from 5 px instead."""
-    n = len(pages)
-    if not n or room <= SPINE_MIN * n:
-        return [float(SPINE_MIN)] * n
-    base = SPINE_BASE if room >= SPINE_BASE * n else SPINE_MIN
-
+    """In proportion to the pages, filling the room; never under PAGE_WIDTH a page, even if that overflows it."""
     def widths(k: float) -> list[float]:
-        return [min(SPINE_MAX, base + p * k) for p in pages]
+        return [max(float(SPINE_MIN), p * k) for p in pages]
 
-    # With few books the average one stops at the widest spine and the board stays partly empty.
-    low, high = 0.0, (SPINE_MAX - base) * n / sum(pages)
+    if not pages or sum(widths(PAGE_WIDTH)) >= room:
+        return widths(PAGE_WIDTH)
+    # With few books the average one stops at SPINE_MAX and the board stays partly empty.
+    low, high = PAGE_WIDTH, max(PAGE_WIDTH, SPINE_MAX * len(pages) / sum(pages))
     if sum(widths(high)) <= room:
         return widths(high)
     for _ in range(50):
@@ -170,30 +170,65 @@ def _spine_widths(pages: list[int], room: float) -> list[float]:
     return widths(low)
 
 
+def _spine_title(title: str, w: float, h: float) -> tuple[list[str], float, float]:
+    """(lines, type size, height of the book): the name in one or two lines, whichever reads larger.
+
+    The width is given; a name too long for the book makes it taller, up to SPINE_TALLEST, and only then is cut.
+    """
+    words = title.split()
+    title = " ".join(words)
+    # The largest type whose letters keep off the shaded edges, for one line and for two.
+    one_max, two_max = min(13.0, w * .75), min(11.5, w * .355)
+    one = max(.1, _text_width(title, 1))
+    splits = [(" ".join(words[:k]), " ".join(words[k:])) for k in range(1, len(words))]
+    halves = min(splits, key=lambda s: max(_text_width(line, 1) for line in s), default=None)
+    two = max(_text_width(line, 1) for line in halves) if halves else math.inf
+
+    def fit(room: float) -> tuple[float, list[str]]:
+        single, double = min(one_max, room / one), min(two_max, room / two)
+        return (double, list(halves)) if double > single else (single, [title])
+
+    good = min(10.0, max(one_max, two_max if halves else 0))
+    size, lines = fit(h - SPINE_ENDS)
+    while size < good and h < SPINE_TALLEST:
+        h = min(SPINE_TALLEST, h + 4)
+        size, lines = fit(h - SPINE_ENDS)
+    if size >= TYPE_MIN:
+        return lines, size, h
+
+    size, room = TYPE_MIN, h - SPINE_ENDS
+    if two_max < TYPE_MIN or not halves:
+        return [_cut(title, room, size)], size, h
+    k = 1  # as many words as fit on the first line, the rest cut on the second
+    while k < len(words) - 1 and _text_width(" ".join(words[:k + 1]), size) <= room:
+        k += 1
+    return [_cut(" ".join(words[:k]), room, size), _cut(" ".join(words[k:]), room, size)], size, h
+
+
 def shelf(books: list[models.Book], goal: int | None, width: int = WIDTH) -> str:
-    base, board, gap_margin, gap_min = 112, 7, 6, 24
+    board, gap_margin, gap_min = 7, 6, 24
     n = len(books)
     to_go = max(0, goal - n) if goal else 0
     room = min(width * n / goal, width - gap_min) if to_go else width
     widths = _spine_widths([_pages(b) for b in books], room)
+    names = [_spine_title(b.title, w, 84 + (b.id * 37) % 27) for b, w in zip(books, widths, strict=True)]
+    base = max([112, *(h + 2 for _, _, h in names)])
     used = sum(widths)
+    if to_go and used + gap_min > width:
+        gap_min = GAP_SCROLLED
     total = max(width, used + (gap_min if to_go else 0))
 
     shade, fill = _spine_shading()
     body, x = [shade if books else ""], 0.0
-    for b, w in zip(books, widths, strict=True):
-        h = 84 + (b.id * 37) % 27
+    for b, w, (lines, size, h) in zip(books, widths, names, strict=True):
         colour = spine_colour(b.id)
         spine = (_rect(x, base - h, w, h, colour, ' rx="1.5"', cls="spine-book")
                  + _rect(x, base - h, w, h, fill, ' rx="1.5"'))
-        if w >= TITLE_MIN:
-            title, title_room = " ".join(b.title.split()), h - 12
-            size = min(13.0, 8.5 + (w - TITLE_MIN) * .15)
-            size = max(8.5, min(size, title_room / max(.1, _text_width(title, 1))))  # smaller before cut
-            title = _cut(title, title_room, size)
-            spine += (f'<text transform="translate({_n(x + w / 2)} {_n(base - h / 2)}) rotate(90)" y="{_n(size * .32)}" '
+        for i, line in enumerate(lines):
+            across = x + w / 2 + ((len(lines) - 1) / 2 - i) * size * 1.12  # turned: the first line is on the right
+            spine += (f'<text transform="translate({_n(across)} {_n(base - h / 2)}) rotate(90)" y="{_n(size * .32)}" '
                       f'text-anchor="middle" {SERIF} font-size="{_n(size)}" fill="{text_on(colour)}">'
-                      f"{escape(title)}</text>")
+                      f"{escape(line)}</text>")
         body.append(_tip(b.title, spine))
         x += w
 
@@ -201,7 +236,7 @@ def shelf(books: list[models.Book], goal: int | None, width: int = WIDTH) -> str
     if to_go:
         label += f", {to_go} to go"
         left = x + (gap_margin if n else .75)
-        right, top = total - .75, 24
+        right, top = total - .75, base - 88
         body.append(f'<path d="M{_n(left)} {base}V{top + 3}Q{_n(left)} {top} {_n(left + 3)} {top}H{_n(right - 3)}'
                     f'Q{_n(right)} {top} {_n(right)} {top + 3}V{base}" fill="none" stroke="{MUTED}" '
                     'stroke-width="1.5" stroke-dasharray="4 3" opacity=".6"/>')

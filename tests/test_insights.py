@@ -232,6 +232,16 @@ def test_pages_minimum(load, log):
     assert insights.pages_read(d, None) == 81 and insights.pages_a_day(d, None, TODAY) is None
 
 
+def test_pages_a_day_this_month(load, log):
+    assert insights.pages_a_day_this_month(load(), TODAY) is None
+    first = TODAY.replace(day=1)
+    begun = TODAY - timedelta(days=1)
+    log(10, 20, start=begun)
+    assert insights.pages_a_day_this_month(load(), TODAY) == 10  # began mid-month: two days, not the whole month
+    log(400, start=first - timedelta(days=3))
+    assert insights.pages_a_day_this_month(load(), TODAY) == pytest.approx(20 / TODAY.day)
+
+
 def test_stack_minimum(load, log, finish):
     log(299)
     finish(1, pages=700, days=9, source="bookmory")
