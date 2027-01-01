@@ -78,8 +78,31 @@ def _home_numbers(d: stats.StatsData, today: date) -> list[tuple[str, str]]:
     return out
 
 
+def _chosen_month(text: str | None, first: date, today: date) -> date:
+    """The 1st of the month asked for ('2026-12'), kept between the first month and this one. Nonsense is this one."""
+    this = today.replace(day=1)
+    if not text or not re.fullmatch("[1-9][0-9]{3}-(0[1-9]|1[0-2])", text):
+        return this
+    return min(this, max(first, date.fromisoformat(f"{text}-01")))
+
+
+def _month_link(month: date) -> dict:
+    return {"value": f"{month:%Y-%m}", "label": f"Show {month:%B %Y}"}
+
+
+def _past_month_numbers(d: stats.StatsData, month: date, days: list[insights.DayBook], today: date) -> list[tuple[str, str]]:
+    """What stands beside an earlier month instead of this year's numbers."""
+    out = []
+    pages, read = insights.month_pages(d, month, today), sum(day.read for day in days)
+    if pages is not None:
+        out.append((fmt_num(pages), f"pages\nin {month:%B}"))
+    if read:
+        out.append((fmt_num(read), f"day{'' if read == 1 else 's'}\nwith reading"))
+    return out
+
+
 @router.get("/", response_class=HTMLResponse)
-def home(request: Request, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+def home(request: Request, month: str | None = None, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     d = stats.load_stats_data(db, user)
     today = user_now(d.prefs).date()
     books = [d.book(r) for r in insights.finished_books(d, today.year)]
@@ -89,9 +112,12 @@ def home(request: Request, user: models.User = Depends(current_user), db: Sessio
     if count:
         of = f"{fmt_num(len(books))} of " if goal else ""
         caption = f"{of}{fmt_num(count)} book" + ("" if count == 1 else "s")
-    first = today.replace(day=1)
-    month = insights.day_books(d, first, (first + timedelta(days=31)).replace(day=1) - timedelta(days=1))
-    average = insights.pages_a_day_this_month(d, today)
+    this_month = today.replace(day=1)
+    first_month = min(insights.first_month_of_pages(d) or this_month, this_month)
+    shown = _chosen_month(month, first_month, today)
+    days = insights.day_books(d, shown, stats.month_end(shown))
+    past = [day for day in days if day.day <= today]
+    average = insights.pages_a_day_in_month(d, shown, today)
     shelf_phone = pictures.shelf(books, goal, SHELF_PHONE)
     # The link is named after its picture, plus where it goes.
     shelf_link = re.search(r'aria-label="([^"]*)"', shelf_phone)[1] + ". Open finished books"
@@ -100,10 +126,14 @@ def home(request: Request, user: models.User = Depends(current_user), db: Sessio
         year=today.year, shelf_caption=caption, shelf_link=shelf_link,
         shelf_phone=shelf_phone, shelf_wide=pictures.shelf(books, goal, SHELF_WIDE),
         current=[_reading_now(c, today) for c in stats.current_reads(d, today)],
-        month_name=f"{today:%B}", month=pictures.month_books(month, today),
-        daily_numbers=any(day.read and day.pages and day.day <= today for day in month),
+        month_name=f"{shown:%B}" + ("" if shown.year == today.year else f" {shown.year}"),
+        month=pictures.month_books(days, today, shown),
+        earlier=_month_link((shown - timedelta(days=1)).replace(day=1)) if shown > first_month else None,
+        later=_month_link(stats.month_end(shown) + timedelta(days=1)) if shown < this_month else None,
+        daily_numbers=any(day.pages or day.estimated for day in past),
+        estimated_days=any(day.estimated or day.filled for day in past),
         month_average=None if average is None else fmt_short(average),
-        numbers=_home_numbers(d, today),
+        numbers=_home_numbers(d, today) if shown == this_month else _past_month_numbers(d, shown, days, today),
     )
 
 
@@ -225,17 +255,25 @@ def _books_section(d: stats.StatsData, year: int | None, today: date) -> dict | 
 
 
 def _days_section(d: stats.StatsData, year: int | None, today: date) -> dict | None:
+    """The days of the chosen year only. A new year starts with an empty grid of the full width, filled as it goes."""
     current = year in (None, today.year)
+    read = insights.reading_day_count(d, year, today)
+    streak = insights.days_in_row(d, today) if current else None
+    if not read and streak is None:
+        return None
     end = today if current else date(year, 12, 31)
     start = end - timedelta(days=end.weekday(), weeks=WINDOW_WEEKS - 1)  # a Monday, for full columns
+    partly = year is None or start > date(year, 1, 1)
+    if not partly:
+        start = date(year, 1, 1)
+        end = start - timedelta(days=start.weekday()) + timedelta(weeks=WINDOW_WEEKS, days=-1)
     days = insights.day_books(d, start, end)
-    read = sum(day.read for day in days)
-    if not read:
-        return None
-    return {"note": f"You read on {_amount(read, 'day')} in the last {WINDOW_WEEKS} weeks" + ("" if current else f" of {year}"),
-            "streak": insights.days_in_row(d, today) if current else None,
+    window = f"The last {WINDOW_WEEKS} weeks" + ("" if current else f" of {year}")
+    return {"note": f"You read on {_amount(read, 'day')}" + (f" in {year}" if year else "") if read else None,
+            "streak": streak, "window": window if partly else None,
             "picture": pictures.week_books(days, today),
-            "legend": pictures.day_legend() if any(day.pages for day in days) else None}
+            "legend": pictures.day_legend() if any(day.pages for day in days) else None,
+            "filled": any(day.filled for day in days)}
 
 
 def _speed_section(d: stats.StatsData, year: int | None) -> dict | None:
@@ -260,17 +298,29 @@ def _speed_section(d: stats.StatsData, year: int | None) -> dict | None:
 
 
 def _pages_section(d: stats.StatsData, year: int | None, today: date) -> dict | None:
-    total = insights.pages_read(d, year)
+    """The chosen year's pages, then every year's side by side, also in a year that has none yet."""
+    total, by_year = insights.pages_read(d, year), insights.years_of_pages(d)
+    years = pictures.year_pages(by_year, year) if len(by_year) > 1 else None
     if total is None:
-        return None
+        return years and {"heading": "Pages by year", "years": years}
     pages = _amount(round(total), "page")
     if year is None:
-        return {"heading": f"{pages} read", "estimates": estimated_line(*insights.page_sources(d))}
-    pace = insights.pages_a_day(d, year, today)
+        return {"heading": f"{pages} read", "years": years, "caption": "Each year",
+                "estimates": estimated_line(*insights.page_sources(d))}
     months = stats.pages_per_month(d, year)
-    note = " ".join(filter(None, [f"{pages}{_period(year, today)}.", biggest_month(months, year, today)]))
-    return {"heading": f"{_amount(pace, 'page')} a day" if pace else f"{pages} read", "note": note,
-            "picture": pictures.month_pages(months), "estimates": estimates(months)}
+    note = " ".join(filter(None, [f"{_amount(insights.pages_a_day(d, year, today), 'page')} a day.",
+                                  biggest_month(months, year, today)]))
+    return {"heading": f"{pages} in {year}", "note": note, "picture": pictures.month_pages(months),
+            "estimates": estimates(months), "years": years, "caption": "Each year"}
+
+
+def _turners_section(d: stats.StatsData, year: int | None) -> dict | None:
+    """Books with a real best day, then the ones that only have a start and a finish."""
+    logged = [(d.book(t.read), f"Read on {_amount(t.days, 'day')}", _amount(max(1, round(t.best)), "page"))
+              for t in insights.logged_turners(d, year)]
+    spans = [(d.book(r), f"{_amount(d.book(r).total_pages, 'page')} in {_amount(days, 'day')}")
+             for r, days in insights.page_turners(d, year)]
+    return {"logged": logged, "spans": spans} if logged or spans else None
 
 
 def _written_section(d: stats.StatsData, year: int | None, today: date, name: str) -> dict | None:
@@ -332,12 +382,14 @@ def stats_page(request: Request, year: str | None = None, user: models.User = De
     hours, lengths = insights.hours(d, sel), insights.book_lengths(d, sel)
     sections = {
         "books": _books_section(d, sel, today),
+        "pages": _pages_section(d, sel, today),
         "days": _days_section(d, sel, today),
         "speed": _speed_section(d, sel),
         "time": hours and reading_time(hours),
-        "pages": _pages_section(d, sel, today),
-        "turners": [(d.book(r), f"{_amount(d.book(r).total_pages, 'page')} in {_amount(days, 'day')}", fmt_short(pace))
-                    for r, days, pace in insights.page_turners(d, sel)],
+        "turners": _turners_section(d, sel),
+        "big_days": [(f"{b.day.day} {b.day:%B}" + ("" if sel else f" {b.day.year}"),
+                      ", ".join(book.title for book in b.books), _amount(max(1, round(b.pages)), "page"))
+                     for b in insights.biggest_days(d, sel)],
         "lengths": lengths and {"heading": lengths_heading(lengths, sel, today),
                                 "picture": pictures.length_spines(lengths)},
         "written": _written_section(d, sel, today, user.display_name),

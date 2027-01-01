@@ -381,6 +381,10 @@ legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: 6px;
 .home-month { margin-top: 8px; }
 .month-head { margin-bottom: 12px; }
 .month-head p { margin: 2px 0 0; font-size: .9rem; }
+.month-title { display: flex; justify-content: space-between; align-items: center; }
+.month-title nav { display: flex; margin: -8px -12px -8px 0; }
+.month-arrow { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--ink); }
+.month-note { margin: 10px 0 0; font-size: .9rem; }
 .month-head b { color: var(--ink); font-weight: 600; }
 .month-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 /* Shrunk on a small phone, Chrome would otherwise shave the outline off the last row. */
@@ -403,9 +407,11 @@ legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: 6px;
 .stat .muted { font-size: .9rem; overflow-wrap: anywhere; }
 .stat > svg { margin-top: 14px; }
 .stat > svg:not(.day-legend) { width: 100%; }
+.stat > .week-books { overflow: visible; }  /* or the outline of its last row is shaved off */
 .huge { font-size: 40px; font-weight: 600; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .stat .stat-main { margin-top: 10px; }
 .stat .stat-foot { margin-top: 12px; }
+.stat .stat-sub { margin-top: 18px; font-weight: 600; }
 .stat ul { list-style: none; margin: 0; padding: 0; }
 .stat .stat-parts { display: flex; flex-wrap: wrap; gap: 12px 26px; margin-top: 14px; }
 .stat-parts b { display: block; font-size: 20px; font-weight: 600; line-height: 1.2; }
@@ -418,6 +424,10 @@ legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: 6px;
 .turner-pace { flex: none; text-align: right; line-height: 1.2; }
 .turner-pace b, .turner-pace span { display: block; font-weight: 600; }
 .turner-pace .muted { font-weight: 400; }
+.big-days li { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-top: 12px; }
+.big-days li > span { min-width: 0; }
+.big-day, .big-days .muted { display: block; }
+.big-days b { flex: none; font-weight: 600; }
 
 .written { display: flex; align-items: center; gap: 26px; margin-top: 14px; }
 .written svg { flex: none; }

@@ -55,6 +55,10 @@ def _in(d: date | None, year: int | None) -> bool:
     return d is not None and (year is None or d.year == year)
 
 
+def month_end(day: date) -> date:
+    return day.replace(day=calendar.monthrange(day.year, day.month)[1])
+
+
 def _finished(d: StatsData, year: int | None) -> list[models.Read]:
     return [r for r in d.reads if r.status == "finished" and _in(r.finished_on, year)]
 
@@ -185,15 +189,16 @@ def pages_per_day_avg(d: StatsData, year: int, today: date) -> float | None:
     return total / ((end - first).days + 1)
 
 
-def month_pages_per_day_avg(d: StatsData, today: date) -> float | None:
-    """The same for this month: from the 1st, or from the year's first reading day if that is later."""
-    days_read = [(day, p) for day, p, _, _ in _daily_pages(d) if day.year == today.year and day <= today]
-    start = today.replace(day=1)
-    total = sum(p for day, p in days_read if day >= start)
+def month_pages_per_day_avg(d: StatsData, month: date, today: date) -> float | None:
+    """The same for one month: from the 1st, or from the year's first reading day if that is later, to the
+    month's end or today."""
+    days_read = [(day, p) for day, p, _, _ in _daily_pages(d) if day.year == month.year and day <= today]
+    start, end = month.replace(day=1), min(today, month_end(month))
+    total = sum(p for day, p in days_read if start <= day <= end)
     if not total:
         return None
     start = max(start, min(day for day, _ in days_read))
-    return total / ((today - start).days + 1)
+    return total / ((end - start).days + 1)
 
 
 # --- 3. goal ------------------------------------------------------------------
@@ -222,17 +227,19 @@ def goal_progress(d: StatsData, year: int, today: date) -> GoalProgress:
 
 # --- 4. streak ----------------------------------------------------------------
 
-def _app_days(d: StatsData) -> set[date]:
-    """Days logged in the app, including days backfilled when a book was added mid-read (not imported ones)."""
-    return {s.date for _, s in d.all_sessions() if s.source in ("app", "backfill")}
+def logged_days(d: StatsData) -> set[date]:
+    """Days with a log made in the app, including one dated back. Not filled in, not imported."""
+    return {s.date for _, s in d.all_sessions() if s.source == "app"}
 
 
 def reading_days(d: StatsData, start: date, end: date) -> set[date]:
-    return {day for day in _app_days(d) if start <= day <= end}
+    """Logged days, and days filled in when a book was added mid-read. Never imported ones."""
+    return {s.date for _, s in d.all_sessions() if s.source in ("app", "backfill") and start <= s.date <= end}
 
 
 def streak(d: StatsData, today: date) -> int:
-    days = _app_days(d)
+    """Logged days in a row. Adding a book with a past start date never changes it."""
+    days = logged_days(d)
     cur = today if today in days else today - timedelta(days=1)
     n = 0
     while cur in days:

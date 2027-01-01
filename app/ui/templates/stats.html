@@ -23,13 +23,28 @@
 </section>
 {% endif %}
 
+{% if pages %}
+<section class="stat">
+  <h2>{{ pages.heading }}</h2>
+  {% if pages.note %}<p class="muted">{{ pages.note }}</p>{% endif %}
+  {% if pages.picture %}{{ pages.picture | safe }}{% endif %}
+  {% if pages.estimates %}<p class="muted{% if pages.picture %} stat-foot{% endif %}">{{ pages.estimates }}</p>{% endif %}
+  {% if pages.years %}
+  {% if pages.caption %}<p class="stat-sub">{{ pages.caption }}</p>{% endif %}
+  {{ pages.years | safe }}
+  {% endif %}
+</section>
+{% endif %}
+
 {% if days %}
 <section class="stat">
   <h2>Reading days</h2>
-  <p class="muted">{{ days.note }}</p>
+  {% if days.note %}<p class="muted">{{ days.note }}</p>{% endif %}
   {% if days.streak %}<p class="stat-main"><span class="huge">{{ days.streak | fmt_num }}</span> days in a row</p>{% endif %}
+  {% if days.window %}<p class="muted stat-foot">{{ days.window }}</p>{% endif %}
   {{ days.picture | safe }}
   {% if days.legend %}{{ days.legend | safe }}{% endif %}
+  {% if days.filled %}<p class="muted stat-foot">Dashed days were filled in, not logged.</p>{% endif %}
 </section>
 {% endif %}
 
@@ -55,26 +70,34 @@
 </section>
 {% endif %}
 
-{% if pages %}
-<section class="stat">
-  <h2>{{ pages.heading }}</h2>
-  {% if pages.note %}<p class="muted">{{ pages.note }}</p>{% endif %}
-  {% if pages.picture %}{{ pages.picture | safe }}{% endif %}
-  {% if pages.estimates %}<p class="muted{% if pages.picture %} stat-foot{% endif %}">{{ pages.estimates }}</p>{% endif %}
-</section>
-{% endif %}
-
-{% if turners %}
-<section class="stat">
-  <h2>Books you couldn’t put down</h2>
-  <p class="muted">The most pages a day, from start to finish</p>
-  <ul class="turners">
-    {% for book, span, pace in turners %}
+{% macro turner(book, span, best=none) %}
     <li><a href="/books/{{ book.id }}">
       {{ cover(book) }}
       <span class="turner-body"><span class="turner-title">{{ book.title }}</span> <span class="muted">{{ span }}</span></span>
-      <span class="turner-pace"><b>{{ pace }}</b> <span class="muted">a day</span></span>
+      {% if best %}<span class="turner-pace"><b>{{ best }}</b> <span class="muted">best day</span></span>{% endif %}
     </a></li>
+{% endmacro %}
+{% if turners %}
+<section class="stat">
+  <h2>Books you couldn’t put down</h2>
+  {% if turners.logged %}
+  <p class="muted">By the most pages in one day</p>
+  <ul class="turners">{% for book, span, best in turners.logged %}{{ turner(book, span, best) }}{% endfor %}</ul>
+  {% if turners.spans %}<p class="stat-sub">Without daily logs</p>{% endif %}
+  {% endif %}
+  {% if turners.spans %}
+  <p class="muted">The fastest from start to finish</p>
+  <ul class="turners">{% for book, span in turners.spans %}{{ turner(book, span) }}{% endfor %}</ul>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if big_days %}
+<section class="stat">
+  <h2>Your biggest reading days</h2>
+  <ul class="big-days">
+    {% for day, books, pages in big_days %}
+    <li><span><span class="big-day">{{ day }}</span> <span class="muted">{{ books }}</span></span> <b>{{ pages }}</b></li>
     {% endfor %}
   </ul>
 </section>

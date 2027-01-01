@@ -151,6 +151,12 @@ def _day_book(x: float, y: float, w: float, h: float, level: int) -> str:
     return _small_book(x, y, w, h, DAY_LEVELS[level - 1]) if level else _outline(x, y, w, h)
 
 
+def _filled_book(x: float, y: float, w: float, h: float) -> str:
+    """A day whose pages were worked out, not logged: a dashed, empty book."""
+    return _rect(x + .6, y + .6, w - 1.2, h - 1.2, WHITE,
+                 f' rx="1.5" stroke="{DAY_LEVELS[1]}" stroke-width="1.2" stroke-dasharray="3 2"')
+
+
 # ---- the year's shelf ----------------------------------------------------------------
 
 def _spine_widths(pages: list[int], room: float) -> list[float]:
@@ -242,23 +248,33 @@ def shelf(books: list[models.Book], goal: int | None, width: int = WIDTH) -> str
 
 # ---- day books -----------------------------------------------------------------------
 
-def month_books(days: list[DayBook], today: date) -> str:
+def month_books(days: list[DayBook], today: date, month: date | None = None) -> str:
+    """One month of day books, this one unless another is given."""
     step, w, height = 38.0, 32.5, 204.0
-    first = today.replace(day=1)
+    first = (month or today).replace(day=1)
     last = (first + timedelta(days=31)).replace(day=1) - timedelta(days=1)
     offset = first.weekday()
     rows = max(5, math.ceil((offset + last.day) / 7))
     pitch = (height + 6) / rows if rows == 5 else (height + 5) / rows  # always the same height
     h = height - pitch * (rows - 1)
     known = {d.day: d for d in days}
-    body, read_days = [], 0
+    body, read_days, guessed = [], 0, False
     for i in range(last.day):
         day = first + timedelta(days=i)
         x, y = (offset + i) % 7 * step, (offset + i) // 7 * pitch
         entry = known.get(day)
         cls, tip = "day", _date(day)
-        if entry and entry.read and day <= today:
-            read_days += 1
+        read_days += bool(entry and entry.read and day <= today)
+        if entry and entry.estimated and day <= today:
+            guessed = True
+            number = fmt_num(_whole(entry.estimated))
+            cell = _filled_book(x, y, w, h) + _label(x + w / 2, y + h / 2 + 4, number, 12.5 if len(number) < 4 else 9)
+            tip += f": about {number} page" + ("" if number == "1" else "s") + ", estimated"
+        elif entry and entry.filled and day <= today:  # filled in, with pages that can't be worked out
+            guessed = True
+            cell = _filled_book(x, y, w, h)
+            tip += ": filled in"
+        elif entry and entry.read and day <= today:
             level = day_level(entry.pages)
             cell = _day_book(x, y, w, h, level)
             if entry.pages:
@@ -274,7 +290,7 @@ def month_books(days: list[DayBook], today: date) -> str:
                 cls = "today"
             cell = _outline(x, y, w, h, dark=day == today) + _label(x + w / 2, y + h / 2 + 4, str(day.day))
         body.append(f'<g class="{cls}"><title>{tip}</title>{cell}</g>')
-    label = f"{today:%B %Y}: {_count(read_days, 'day')} with reading"
+    label = f"{first:%B %Y}: {_count(read_days, 'day')} with reading" + (", some days estimated" if guessed else "")
     return _svg(step * 6 + w, height, label, "".join(body), "month-books")
 
 
@@ -290,13 +306,19 @@ def week_books(days: list[DayBook], today: date) -> str:
         read = d.read and d.day <= today
         read_days += read
         is_today = d.day == today and not read
-        cell = _outline(x, y, w, h, dark=True) if is_today else _day_book(x, y, w, h, day_level(d.pages) if read else 0)
         tip = _date(d.day)
-        if read:
+        if read and d.filled:
+            cell = _filled_book(x, y, w, h)
+            tip += ": filled in"
+        else:
+            cell = (_outline(x, y, w, h, dark=True) if is_today
+                    else _day_book(x, y, w, h, day_level(d.pages) if read else 0))
+        if read and not d.filled:
             tip += f": {_count(_whole(d.pages), 'page')}" if d.pages else ": read"
         body.append(f'<g class="{"today" if is_today else "day"}"><title>{tip}</title>{cell}</g>')
     columns = (last - monday).days // 7 + 1
-    label = f"Read on {read_days} of {_count(len(days), 'day')}, {_date(first)} to {_date(last)} {last.year}"
+    so_far, until = sum(d.day <= today for d in days), min(last, today)
+    label = f"Read on {read_days} of {_count(so_far, 'day')}, {_date(first)} to {_date(until)} {until.year}"
     return _svg((columns - 1) * step + w, 6 * pitch + h, label, "".join(body), "week-books")
 
 
@@ -460,6 +482,25 @@ def month_pages(data: list[MonthPages]) -> str:
     if peak:
         label += f", most in {date(2000, data[totals.index(peak)].month, 1):%B}"
     return _svg(WIDTH, base + 23, label, "".join(body), "month-pages")
+
+
+def year_pages(items: list[tuple[int, float]], selected: int | None) -> str:
+    """The pages of each year as bars to one scale, the selected year dark."""
+    if not items:
+        return _svg(WIDTH, 1, "No pages", "", "year-pages")
+    pitch, h, left = 27, 15, 44
+    numbers = [fmt_num(max(1, round(pages))) for _, pages in items]
+    room = WIDTH - left - max(_text_width(n, 13.5) for n in numbers) - 10
+    most = max(pages for _, pages in items)
+    start = ' style="text-anchor:start"'
+    body = []
+    for i, ((year, pages), number) in enumerate(zip(items, numbers, strict=True)):
+        y, w = i * pitch, max(2.0, pages / most * room)
+        body.append(_label(0, y + 12.5, str(year), 13.5, extra=start)
+                    + _rect(left, y, w, h, DAY_LEVELS[3 if year == selected else 1], f' rx="{_n(min(2.0, w / 2))}"')
+                    + _label(left + w + 8, y + 12.5, number, 13.5, INK, start))
+    label = "Pages each year: " + ", ".join(f"{year} {n}" for (year, _), n in zip(items, numbers, strict=True))
+    return _svg(WIDTH, (len(items) - 1) * pitch + h + 2, label, "".join(body), "year-pages")
 
 
 # ---- covers --------------------------------------------------------------------------

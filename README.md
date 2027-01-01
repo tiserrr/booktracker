@@ -37,7 +37,8 @@ use it every day.
 
 **Library and reading**
 - **Home** shows this year's finished books as one shelf, as wide as your goal, then what you are reading now (with
-  progress and expected finish) and the month, one small book per day with the pages read.
+  progress and expected finish) and the month, one small book per day with the pages read. Arrows go back to earlier
+  months.
 - **Library** is a grid of covers with tabs for Reading, Want, Finished and Paused, and search by title, author or
   series. A book without a cover gets a drawn one.
 - Add a book by searching **Open Library and Google Books at the same time**. Results are merged and de-duplicated
@@ -47,7 +48,7 @@ use it every day.
   times, each read with its own dates and rating).
 - Series with numbering, ratings (half stars), fiction and non-fiction.
 - **"I've already started this book"**: when you add a book halfway through, the app backfills one session per day
-  from the start date, so streaks and statistics look as if you had logged it from day one.
+  from the start date, so the book counts in your pages and reading days. Your streak stays your own logs.
 - Progress in **pages, percent or minutes** (for audiobooks). Every statistic converts these correctly, or leaves
   a session out of a statistic when it can't be converted honestly.
 
@@ -65,12 +66,15 @@ Each one appears only when you have enough real data for it. Otherwise the whole
 chart or hint. Pick a year or all time.
 
 - **Books finished:** a pile for each month, compared with the year before in books and pages.
-- **Reading days:** fourteen weeks of day books, shaded by pages read, and your streak.
+- **Pages:** the year's total, pages a day and pages per month, then every year side by side. Imported history is
+  spread over each read's dates and marked as estimated.
+- **Reading days:** how many days you read, up to fourteen weeks of day books shaded by pages, and your streak. Days
+  filled in when a book was added late are drawn apart and never count toward the streak.
 - **How fast you read:** pages an hour, a column of books, earlier years, fiction against non-fiction, and hours.
   Only real timing counts, within plausible bounds (5–150 pages an hour) and from at least 3 timed entries.
-- **Pages a day:** the average and pages per month. Imported history is spread over each read's dates and marked
-  as estimated.
-- **Books you couldn't put down:** the most pages a day from start to finish.
+- **Books you couldn't put down:** the days you read each one and its best day, from your logs. Books without daily
+  logs get a simpler list.
+- **Your biggest reading days:** the days with the most pages, and what you read.
 - **Whether your books are getting longer:** average length over the last three years.
 - **The book you've written:** all your retellings as a book, at 300 words a page.
 - **Authors you lived with**, **fiction and non-fiction**, and your **five-star books**.

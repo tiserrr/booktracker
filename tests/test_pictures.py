@@ -213,6 +213,21 @@ def test_month_books():
     assert 'class="today"' not in read_today
 
 
+def test_month_books_of_a_past_month():
+    svg = pic.month_books([DayBook(date(2026, 11, 30), True, 99)], TODAY, date(2026, 11, 1))
+    assert svg.count("<title>") == 30 and 'class="today"' not in svg
+    assert 'aria-label="November 2026: 1 day with reading"' in svg and "<title>30 November: 99 pages</title>" in svg
+
+
+def test_estimated_days_are_drawn_apart():
+    days = [DayBook(date(2026, 12, 3), True, None, 12.5, True), DayBook(date(2026, 12, 4), False, None, 130),
+            DayBook(date(2026, 12, 5), True, 40)]
+    svg = pic.month_books(days, TODAY)
+    assert "<title>3 December: about 12 pages, estimated</title>" in svg and {"12", "130"} <= set(drawn_text(svg))
+    assert svg.count("stroke-dasharray") == 2
+    assert 'aria-label="December 2026: 2 days with reading, some days estimated"' in svg
+
+
 def test_page_numbers_never_contradict_their_colour():
     days = [DayBook(date(2026, 12, 3), True, 19.6), DayBook(date(2026, 12, 4), True, .7)]
     svg = pic.month_books(days, TODAY)
@@ -240,6 +255,28 @@ def test_week_books():
     svg = pic.week_books(days, TODAY)
     assert svg.count("<title>") == 98 and svg.count('class="today"') == 1
     assert "49 of 98 days" in svg
+
+
+def test_week_books_ahead_of_today_are_outlines():
+    days = [DayBook(TODAY - timedelta(days=1), True, None, 3, True), DayBook(TODAY, True, 40),
+            DayBook(TODAY + timedelta(days=1), False, None)]
+    svg = pic.week_books(days, TODAY)
+    assert svg.count("stroke-dasharray") == 1 and "21 December: filled in" in svg
+    assert "Read on 2 of 2 days, 21 December to 22 December 2026" in svg and "<title>23 December</title>" in svg
+
+
+def test_filled_in_day_without_pages_is_still_apart():
+    svg = pic.month_books([DayBook(date(2026, 12, 3), True, None, None, True)], TODAY)
+    assert svg.count("stroke-dasharray") == 1 and "<title>3 December: filled in</title>" in svg
+
+
+def test_year_pages():
+    svg = pic.year_pages([(2024, 18000.4), (2025, 9000), (2026, .3)], 2025)
+    assert drawn_text(svg) == ["2024", "18\u202f000", "2025", "9\u202f000", "2026", "1"]
+    widths = [float(w) for w in re.findall(r'<rect [^>]*?width="([\d.]+)"', svg)]
+    assert widths[0] == pytest.approx(2 * widths[1], rel=.01) and widths[2] > 0
+    assert svg.count(pic.DAY_LEVELS[3]) == 1
+    assert pic.year_pages([], None)
 
 
 def test_piles_hold_any_number_of_books():

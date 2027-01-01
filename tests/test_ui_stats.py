@@ -5,7 +5,7 @@ from html import unescape
 
 import pytest
 
-from app.domain import preferences
+from app.domain import library, preferences
 from app.ui import stats_pages
 from tests.factories import make_book, make_read, make_series, make_session
 
@@ -172,6 +172,61 @@ def test_home_overfull_shelf_in_both_widths(auth_client, db, user, monkeypatch):
     assert auth_client.get("/").text.count('class="shelf overfull"') == 2
 
 
+def _months(html):
+    return re.findall(r'<a id="month-(earlier|later)"[^>]*href="/\?month=([\d-]+)#month"', html)
+
+
+def test_home_goes_back_through_the_months(auth_client, db, user, monkeypatch):
+    _at(monkeypatch, 2027, 1, 1, 12)
+    r = make_read(db, user, make_book(db, user, total_pages=900), started_on=date(2026, 11, 29))
+    for day, at in ((date(2026, 11, 29), 20), (date(2026, 11, 30), 40), (date(2026, 12, 31), 350)):
+        make_session(db, user, r, day, progress=at)
+    db.commit()
+    html = auth_client.get("/").text
+    assert ">January</h2>" in html and _months(html) == [("earlier", "2026-12")]
+    html = auth_client.get("/?month=2026-12").text
+    assert ">December 2026</h2>" in html and _months(html) == [("earlier", "2026-11"), ("later", "2027-01")]
+    assert '<b>310</b> <span class="muted">pages\nin December</span>' in html
+    assert '<b>1</b> <span class="muted">day\nwith reading</span>' in html
+    assert "<b>10</b> on average" in html and "in a row" not in html and "Dashed" not in html
+    html = auth_client.get("/?month=2026-11").text
+    assert _months(html) == [("later", "2026-12")] and "days\nwith reading" in html
+    assert 'aria-label="Show December 2026"' in html
+
+
+@pytest.mark.parametrize(("month", "shown"), [
+    ("2026-13", "January"), ("x", "January"), ("", "January"), ("2030-01", "January"), ("2027-01", "January"),
+    ("0000-01", "January"), ("2026-1", "January"), ("1900-01", "December 2026"),
+])
+def test_home_month_is_always_a_real_one(auth_client, db, user, monkeypatch, month, shown):
+    _at(monkeypatch, 2027, 1, 1, 12)
+    r = make_read(db, user, make_book(db, user, total_pages=900), started_on=date(2026, 12, 30))
+    make_session(db, user, r, date(2026, 12, 30), progress=20)
+    db.commit()
+    r = auth_client.get("/", params={"month": month})
+    assert r.status_code == 200 and f">{shown}</h2>" in r.text
+
+
+def test_home_marks_estimated_days(auth_client, db, user, monkeypatch):
+    _at(monkeypatch, 2026, 12, 8, 12)
+    make_read(db, user, make_book(db, user, total_pages=300), status="finished", started_on=date(2026, 10, 1),
+              finished_on=date(2026, 10, 10), source="bookmory")
+    db.commit()
+    html = auth_client.get("/?month=2026-10").text
+    assert "Dashed days are estimated" in html and "with reading</span>" not in html
+    assert "1 October: about 30 pages, estimated" in html
+    assert "Dashed" not in auth_client.get("/").text
+
+
+def test_home_explains_a_filled_in_day_without_pages(auth_client, db, user, monkeypatch):
+    _at(monkeypatch, 2026, 12, 8, 12)
+    r = make_read(db, user, make_book(db, user), unit="percent", started_on=date(2026, 12, 1))  # length unknown
+    make_session(db, user, r, date(2026, 12, 3), progress=20, source="backfill")
+    db.commit()
+    html = auth_client.get("/").text
+    assert "3 December: filled in" in html and "Dashed days are estimated" in html and "pages each day" not in html
+
+
 def test_home_empty_account(auth_client, monkeypatch):
     _at(monkeypatch, 2026, 1, 1, 12)
     r = auth_client.get("/")
@@ -239,7 +294,8 @@ def test_an_empty_year_keeps_the_other_years_in_reach(page, finish):
 
 
 ALL_HEADINGS = [
-    "14 books finished", "Reading days", "How fast you read", "12 pages a day", "Books you couldn’t put down",
+    "14 books finished", "4\u202f290 pages in 2026", "Reading days", "How fast you read", "Books you couldn’t put down",
+    "Your biggest reading days",
     "Your books are getting longer", "The book you’ve written", "Authors you lived with", "Fiction and non-fiction",
     "Your five-star books", "Series", "All your pages, stacked",
 ]
@@ -253,11 +309,11 @@ def test_every_section_in_order(page, db, user, finish, log):
     assert page()[2] == ALL_HEADINGS
 
 
-@pytest.mark.parametrize("missing", ALL_HEADINGS[1:3] + ALL_HEADINGS[4:])
+@pytest.mark.parametrize("missing", ALL_HEADINGS[2:])
 def test_each_section_only_with_data(page, finish, missing):
     finish()  # imported, unrated, untimed
     _, text, headings = page()
-    assert headings == ["1 book finished", "0.9 pages a day"] and missing not in text
+    assert headings == ["1 book finished", "300 pages in 2026"] and missing not in text
     assert NEW_LINE not in text
 
 
@@ -320,22 +376,43 @@ def test_months_are_read_out_by_name(page, finish):
 
 # 2. reading days
 
-def test_reading_days_window_and_streak(page, log):
-    log(10, start=date(2026, 9, 6))  # the Sunday before the 14 weeks
-    assert "Reading days" not in page()[2]
-    log(10, start=date(2026, 9, 7))
-    assert "You read on 1 day in the last 14 weeks" in page()[1] and "in a row" not in page()[1]
+def test_reading_days_and_streak(page, log):
+    log(10, start=date(2026, 3, 1))  # long before the 14 weeks of the picture
+    html, text, _ = page()
+    assert "You read on 1 day in 2026" in text and "The last 14 weeks" in text and "in a row" not in text
     log(10, 25, start=date(2026, 12, 7))
     html, text, _ = page()
-    assert "2 days in a row" in text and "You read on 3 days in the last 14 weeks" in text
+    assert "2 days in a row" in text and "You read on 3 days in 2026" in text
     assert html.count('class="day-legend"') == 1 and "2 days in a row" in page("all")[1]
+    log(10, start=date(2025, 5, 1))
+    assert "You read on 4 days 2 days in a row The last 14 weeks" in page("all")[1]
 
 
 def test_reading_days_of_a_past_year(page, log):
     log(10, 20, start=date(2025, 12, 30))
     log(10, 20, start=date(2026, 12, 7))
-    _, text, _ = page("2025")
-    assert "You read on 2 days in the last 14 weeks of 2025" in text and "in a row" not in text
+    html, text, _ = page("2025")
+    assert "You read on 2 days in 2025" in text and "The last 14 weeks of 2025" in text and "in a row" not in text
+    assert "to 31 December 2025" in html
+
+
+def test_new_year_shows_only_its_own_days(page, db, user, log, monkeypatch):
+    """A book read a page a day all last year, added in one go on 31 December."""
+    library.start_read_backfilled(db, user, make_book(db, user, total_pages=365).id, date(2026, 1, 1), 364,
+                                  date(2026, 12, 31))
+    log(40, 80, start=date(2026, 12, 30))
+    _at(monkeypatch, 2027, 1, 1, 12)
+    html, text, _ = page()
+    assert "2 days in a row" in text and "You read on" not in text and "The last 14 weeks" not in text
+    grid = re.search(r'<svg class="week-books".*?</svg>', html, re.DOTALL)[0]
+    assert "<title>1 January" in grid and "31 December" not in grid and "2027" in grid
+    assert int(re.search(r'width="(\d+)', grid)[1]) > 300  # always as wide as 14 weeks, or it would be blown up
+    html, text, _ = page("2026")
+    assert "You read on 365 days in 2026" in text and "Dashed days were filled in, not logged." in text
+    assert "365 days in a row" not in page("all")[1]
+    log(12, start=date(2027, 1, 1))
+    text = page()[1]
+    assert "3 days in a row" in text and "You read on 1 day in 2027" in text and "Dashed" not in text
 
 
 def test_no_colour_legend_without_page_numbers(page, db, user):
@@ -406,7 +483,7 @@ def test_estimates_line(actual, estimated, line):
 
 def test_biggest_month(page, log):
     log(40)
-    assert "40 pages this year." in page()[1] and "biggest" not in page()[1]
+    assert "40 pages in 2026" in page()[2] and "biggest" not in page()[1]
     log(41, start=date(2026, 11, 1))
     assert "November was the biggest month." in page()[1]
     log(9)
@@ -417,19 +494,47 @@ def test_biggest_month(page, log):
 
 def test_small_page_numbers(page, log):
     log(1)
-    assert "0.1 pages a day" in page()[2] and "1 page this year." in page()[1]
+    assert "1 page in 2026" in page()[2] and "0.1 pages a day." in page()[1]
     log(7, start=date(2026, 12, 8))
-    assert "1 page a day" in page()[2]
+    assert "1 page a day." in page()[1]
+
+
+def test_pages_of_every_year(page, log, finish):
+    log(40)
+    assert "Each year" not in page()[1]  # nothing to compare with
+    finish(2, year=2024)
+    finish(3, year=2025)
+    for year in (None, "2025", "2024", "all"):
+        html, text, _ = page(year)
+        assert "Each year" in text and "Pages each year: 2024 600, 2025 900, 2026 40" in html
+    html, text, headings = page("2019")  # a year without pages, as every 1 January is
+    assert headings == ["Pages by year", "All your pages, stacked"] and "2025 900" in html and NEW_LINE not in text
 
 
 # 5 to 12
 
-def test_page_turners(page, finish):
+def test_page_turners_without_logs(page, finish):
     finish(2, days=3)
     assert "Books you couldn’t put down" not in page()[2]
     finish(1, days=400, pages=100, year=2025)
-    text = page("all")[1]
-    assert "Book 0 300 pages in 3 days 100 a day" in text and "100 pages in 400 days 0.2 a day" in text
+    section = page("all")[1].split("Books you couldn’t put down")[1]
+    assert "Book 0 300 pages in 3 days" in section and "100 pages in 400 days" in section
+    assert "a day" not in section and "best day" not in section and "Without daily logs" not in section
+
+
+def test_best_days(page, db, user, finish):
+    r = make_read(db, user, make_book(db, user, title="Harbor", total_pages=320), status="finished",
+                  started_on=date(2026, 12, 1), finished_on=date(2026, 12, 4))
+    for day, at in ((1, 10), (2, 165), (4, 320)):
+        make_session(db, user, r, date(2026, 12, day), progress=at)
+    finish(3, days=3)
+    text = page()[1]
+    section = text.split("Books you couldn’t put down")[1].split("Your biggest reading days")
+    assert "Harbor Read on 3 days 155 pages best day" in section[0]
+    assert "Without daily logs" in section[0] and "300 pages in 3 days" in section[0] and "a day" not in section[0]
+    assert "4 December Harbor 155 pages 2 December Harbor 155 pages 1 December Harbor 10 pages" in section[1]
+    assert "4 December 2026 Harbor" in page("all")[1]
+    assert "Your biggest reading days" not in page("2025")[2]
 
 
 @pytest.mark.parametrize(("averages", "heading"), [
@@ -602,7 +707,8 @@ def test_seed_demo_fills_stats_in_december(db, user):
     assert len(insights.finished_books(d, today.year)) == 24
     assert insights.speed(d, today.year).books and insights.speed(d, today.year).earlier
     assert insights.days_in_row(d, today) and insights.pages_a_day(d, today.year, today)
-    assert insights.page_turners(d, today.year) and insights.book_lengths(d, today.year)
+    assert insights.logged_turners(d, today.year) and insights.biggest_days(d, today.year)
+    assert insights.book_lengths(d, today.year)
     assert insights.written_pages(d) and insights.top_authors(d, today.year)
     assert insights.kinds(d, today.year) and insights.five_stars(d, today.year)
     assert insights.compared(d, today.year) and insights.stack_metres(d)
