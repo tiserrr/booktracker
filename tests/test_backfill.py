@@ -178,9 +178,9 @@ def test_want_list_has_start_link(auth_client, db, user):
     assert f'href="/books/{b.id}/start"' in auth_client.get(f"/books/{b.id}").text
 
 
-def test_backfilled_days_count_toward_streak(db, user):
+def test_backfilled_days_are_no_streak(db, user):
     from app.domain import stats
     b = make_book(db, user, total_pages=400)
     db.commit()
     library.start_read_backfilled(db, user, b.id, date(2026, 12, 9), 150, TODAY)
-    assert stats.streak(stats.load_stats_data(db, user), TODAY) == 5
+    assert stats.streak(stats.load_stats_data(db, user), TODAY) == 0

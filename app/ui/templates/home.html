@@ -2,6 +2,12 @@
 {% from "partials/cover.html" import cover %}
 {% block title %}Home{% endblock %}
 {% block page_class %} home{% endblock %}
+{# Without JavaScript the arrows load the page at the month; htmx swaps only the month. #}
+{% macro arrow(id, month, path) %}
+{% if month %}
+<a id="{{ id }}" class="month-arrow" href="/?month={{ month.value }}#month" aria-label="{{ month.label }}" hx-get="/?month={{ month.value }}" hx-select="#month" hx-target="#month" hx-swap="outerHTML"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ path }}"/></svg></a>
+{% else %}<span class="month-arrow"></span>{% endif %}
+{% endmacro %}
 {% block content %}
 <section class="home-year">
   <header class="home-head">
@@ -35,9 +41,12 @@
     {% endif %}
   </section>
 
-  <section class="home-month{% if not numbers %} full{% endif %}">
+  <section id="month" class="home-month{% if not numbers %} full{% endif %}">
     <header class="month-head">
-      <h2>{{ month_name }}</h2>
+      <div class="month-title">
+        <h2>{{ month_name }}</h2>
+        {% if earlier or later %}<nav aria-label="Month">{{ arrow("month-earlier", earlier, "M12 5l-5 5 5 5") }}{{ arrow("month-later", later, "M8 5l5 5-5 5") }}</nav>{% endif %}
+      </div>
       {% if daily_numbers %}<p class="muted">pages each day{% if month_average %}, <b>{{ month_average }}</b> on average{% endif %}</p>{% endif %}
     </header>
     <div class="month-row">
@@ -48,6 +57,7 @@
       </ul>
       {% endif %}
     </div>
+    {% if estimated_days %}<p class="muted month-note">Dashed days are estimated.</p>{% endif %}
   </section>
 </div>
 {% endblock %}

@@ -9,17 +9,18 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from app import models
-from app.domain.progress import session_deltas, to_pages
 from app.domain.stats import (
     SPEED_MIN_ENTRIES,
     StatsData,
-    _catch_up,
     _daily_pages,
     _finished,
     _in,
     _timed_entries,
+    logged_days,
+    month_end,
     month_pages_per_day_avg,
     pages_per_day_avg,
+    reading_days,
     retelling_stats,
     streak,
     time_stats,
@@ -32,6 +33,7 @@ MIN_SPEED_BOOKS = 5         # timed finished books, for the column of books
 MIN_PAGES = 1               # pages, so that a total never reads "0"
 MIN_TURNERS = 3             # different books with pages and both dates...
 MIN_TURNER_DAYS = 2         # ...each read over this many days
+MIN_BIG_DAYS = 3            # days with logged pages
 MIN_LENGTH_BOOKS = 3        # finished books with a page count in a year...
 MIN_LENGTH_YEARS = 2        # ...and years like that
 MIN_WORDS = 3000            # words of retellings
@@ -49,10 +51,13 @@ PAGE_MM = 0.05
 
 @dataclass
 class DayBook:
-    """One calendar day. pages is None when the day was read but has no real page count."""
+    """One calendar day. pages are the ones logged on it. Without any, estimated holds the pages worked out for it:
+    filled in when a book was added mid-read, or spread over an imported book."""
     day: date
-    read: bool
+    read: bool                      # logged or filled in, never imported
     pages: float | None
+    estimated: float | None = None
+    filled: bool = False            # read, but never logged
 
 
 @dataclass
@@ -64,6 +69,22 @@ class Speed:
     nonfiction: float | None
     books: list[tuple[float, bool]]   # (speed, is non-fiction) of each finished read, by finish date
     left_out: int                     # finished reads without a usable speed
+
+
+@dataclass
+class LoggedBook:
+    """A finished book whose every page was logged on its day."""
+    read: models.Read
+    days: int       # days with logged pages
+    best: float     # pages on the best of them
+    best_day: date
+
+
+@dataclass
+class BigDay:
+    day: date
+    pages: float
+    books: list[models.Book]  # most pages first
 
 
 # --- books finished -----------------------------------------------------------
@@ -91,22 +112,19 @@ def _page_counts(d: StatsData, reads: list[models.Read]) -> list[int]:
 # --- reading days -------------------------------------------------------------
 
 def day_books(d: StatsData, start: date, end: date) -> list[DayBook]:
-    """Every day from start to end. Only days logged here count as read, never imported ones.
-
-    A day with a backfilled or catch-up log has no number, whatever else was logged on it.
-    """
-    pages: dict[date, float] = defaultdict(float)
-    estimated = set()
-    for r in d.reads:
-        sessions = d.sessions.get(r.id, [])
-        deltas, catch_up = session_deltas(r, sessions), _catch_up(r, sessions)
-        for s in sessions:
-            if s.source == "backfill" or s is catch_up:
-                estimated.add(s.date)
-            if s.source in ("app", "backfill"):
-                pages[s.date] += to_pages(deltas[s.id] or 0, r.progress_unit, d.book(r)) or 0
+    """Every day from start to end."""
+    logged: dict[date, float] = defaultdict(float)
+    estimated: dict[date, float] = defaultdict(float)
+    for day, pages, est, _ in _daily_pages(d):
+        (estimated if est else logged)[day] += pages
+    read, real = reading_days(d, start, end), logged_days(d)
     days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
-    return [DayBook(day, day in pages, None if day in estimated else pages.get(day) or None) for day in days]
+    return [DayBook(day, day in read, logged.get(day), None if day in logged else estimated.get(day),
+                    day in read and day not in real) for day in days]
+
+
+def reading_day_count(d: StatsData, year: int | None, today: date) -> int:
+    return sum(_in(day, year) for day in reading_days(d, date.min, today))
 
 
 def days_in_row(d: StatsData, today: date) -> int | None:
@@ -178,6 +196,14 @@ def first_year_of_pages(d: StatsData) -> int | None:
     return min((day.year for day, *_ in _daily_pages(d)), default=None)
 
 
+def years_of_pages(d: StatsData) -> list[tuple[int, float]]:
+    """(year, pages) of every year with pages, oldest first."""
+    years: dict[int, float] = defaultdict(float)
+    for day, pages, *_ in _daily_pages(d):
+        years[day.year] += pages
+    return [(year, pages) for year, pages in sorted(years.items()) if round(pages) >= MIN_PAGES]
+
+
 def pages_a_day(d: StatsData, year: int | None, today: date) -> float | None:
     """The year's average, for a year with pages. None for all time."""
     if year is None or pages_read(d, year) is None:
@@ -185,10 +211,22 @@ def pages_a_day(d: StatsData, year: int | None, today: date) -> float | None:
     return pages_per_day_avg(d, year, today)
 
 
-def pages_a_day_this_month(d: StatsData, today: date) -> float | None:
-    """This month's average, for a month with pages."""
-    pages = sum(p for day, p, _, _ in _daily_pages(d) if today.replace(day=1) <= day <= today)
-    return month_pages_per_day_avg(d, today) if round(pages) >= MIN_PAGES else None
+def month_pages(d: StatsData, month: date, today: date) -> float | None:
+    """Pages read in the month so far, including estimates."""
+    end = min(today, month_end(month))
+    pages = sum(p for day, p, _, _ in _daily_pages(d) if month.replace(day=1) <= day <= end)
+    return pages if round(pages) >= MIN_PAGES else None
+
+
+def pages_a_day_in_month(d: StatsData, month: date, today: date) -> float | None:
+    """The month's average, for a month with pages."""
+    return None if month_pages(d, month, today) is None else month_pages_per_day_avg(d, month, today)
+
+
+def first_month_of_pages(d: StatsData) -> date | None:
+    """The 1st of the first month with any pages."""
+    first = min((day for day, *_ in _daily_pages(d)), default=None)
+    return first and first.replace(day=1)
 
 
 def stack_metres(d: StatsData) -> float | None:
@@ -199,21 +237,59 @@ def stack_metres(d: StatsData) -> float | None:
 
 # --- books --------------------------------------------------------------------
 
-def page_turners(d: StatsData, year: int | None) -> list[tuple[models.Read, int, float]]:
-    """(read, days, pages a day) of the books read fastest from start to finish, fastest first.
+def _best_logged(d: StatsData, year: int | None) -> list[LoggedBook]:
+    logged: dict[int, dict[date, float]] = defaultdict(lambda: defaultdict(float))
+    guessed = set()
+    for day, pages, est, r in _daily_pages(d):
+        logged[r.id][day] += pages
+        if est:
+            guessed.add(r.id)
+    out = []
+    for r in finished_books(d, year):
+        days = logged.get(r.id, {})
+        if r.source == "app" and not r.start_value and r.id not in guessed and len(days) >= MIN_TURNER_DAYS:
+            best_day = max(days, key=lambda day: (days[day], day))
+            out.append(LoggedBook(r, len(days), days[best_day], best_day))
+    by_book: dict[int, LoggedBook] = {}
+    for book in sorted(out, key=lambda b: (b.best, b.best_day), reverse=True):
+        by_book.setdefault(book.read.book_id, book)
+    return list(by_book.values())
+
+
+def logged_turners(d: StatsData, year: int | None) -> list[LoggedBook]:
+    """Finished books by the most pages read in a day, for books whose every page was logged here on its day."""
+    return _best_logged(d, year)[:TOP]
+
+
+def page_turners(d: StatsData, year: int | None) -> list[tuple[models.Read, int]]:
+    """(read, days from start to finish) of the other books, read fastest first: their real days aren't known.
 
     A book read more than once appears once, with its fastest read.
     """
+    known = {book.read.book_id for book in _best_logged(d, year)}
     out = []
     for r in finished_books(d, year):
         pages = d.book(r).total_pages
         days = (r.finished_on - r.started_on).days + 1 if r.started_on else 0
-        if pages and days >= MIN_TURNER_DAYS:
+        if pages and days >= MIN_TURNER_DAYS and r.book_id not in known:
             out.append((r, days, pages / days))
-    by_book: dict[int, tuple[models.Read, int, float]] = {}
-    for turner in sorted(out, key=lambda t: t[2], reverse=True):
-        by_book.setdefault(turner[0].book_id, turner)
+    by_book: dict[int, tuple[models.Read, int]] = {}
+    for r, days, _ in sorted(out, key=lambda t: t[2], reverse=True):
+        by_book.setdefault(r.book_id, (r, days))
     return list(by_book.values())[:TOP] if len(by_book) >= MIN_TURNERS else []
+
+
+def biggest_days(d: StatsData, year: int | None) -> list[BigDay]:
+    """The days with the most logged pages, all books together. A tie puts the later day first."""
+    by_day: dict[date, dict[int, float]] = defaultdict(lambda: defaultdict(float))
+    for day, pages, est, r in _daily_pages(d):
+        if not est and _in(day, year):
+            by_day[day][r.book_id] += pages
+    if len(by_day) < MIN_BIG_DAYS:
+        return []
+    days = [BigDay(day, sum(books.values()), [d.books[i] for i in sorted(books, key=books.get, reverse=True)])
+            for day, books in by_day.items()]
+    return sorted(days, key=lambda b: (b.pages, b.day), reverse=True)[:TOP]
 
 
 def book_lengths(d: StatsData, year: int | None) -> list[tuple[int, int]]:
