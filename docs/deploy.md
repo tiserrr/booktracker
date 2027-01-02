@@ -115,13 +115,21 @@ curl -s -o /dev/null -w "%{http_code}\n" https://mealplan.appsforlife.online/   
 and deletes files older than 14 days. Run one now with `sudo systemctl start books-backup.service`; see the log with
 `journalctl -u books-backup.service`.
 
-### Pull a backup to the Mac
+### Daily copy to the Mac
 
 ```bash
-scp ubuntu@162.19.255.143:/var/backups/books/"books-$(date -u +%Y%m%d)-*.db" ~/Backups/
+bash deploy/install-backup-pull.sh ubuntu@162.19.255.143:/var/backups/books/
 ```
 
-(The backup directory is root-only; if `scp` is refused, copy the file to `~ubuntu` with `sudo cp` and `chown` first.)
+installs a launchd agent that runs `deploy/pull-backups.sh` daily at **09:45** (a run missed while the Mac sleeps
+happens at the next wake). It copies new databases and cover archives to `~/BookTrackerBackups/`, keeps them 30 days,
+and logs to `pull.log` there. A macOS notification appears if the pull fails or the newest copy is over 2 days old.
+The server's folder is root-only, so the pull reads it with `sudo rsync`. The copies are not encrypted.
+
+The agent runs a copy of the script: run the installer again after changing it. Pull now with
+`launchctl kickstart gui/$(id -u)/local.booktracker.backup-pull`; remove the agent with
+`launchctl bootout gui/$(id -u)/local.booktracker.backup-pull` and delete
+`~/Library/LaunchAgents/local.booktracker.backup-pull.plist`.
 
 ### Restore
 
